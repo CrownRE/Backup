@@ -1,0 +1,56 @@
+export const STATUS_LIGHT = {
+  "Upcoming":             { bg: "#EFF6FF", c: "#2563EB" },
+  "Collected":            { bg: "#FFFBEB", c: "#B45309" },
+  "Deposited":            { bg: "#F5F3FF", c: "#6D28D9" },
+  "Pending Verification": { bg: "#FFFBEB", c: "#B45309" },
+  "Verified":             { bg: "#F0FDF4", c: "#16A34A" },
+  "Cleared":              { bg: "#ECFDF5", c: "#065F46" },
+  "Overdue":              { bg: "#FEF2F2", c: "#B91C1C" },
+  "Returned":             { bg: "#FEF2F2", c: "#B91C1C" },
+  "Active":               { bg: "#ECFDF5", c: "#065F46" },
+  "Renewal Pending":      { bg: "#FFFBEB", c: "#B45309" },
+  "Notice Sent":          { bg: "#FFFBEB", c: "#B45309" },
+  "Pending":              { bg: "#FFFBEB", c: "#B45309" },
+  "Transferred":          { bg: "#ECFDF5", c: "#065F46" },
+  "Cash Paid":            { bg: "#ECFDF5", c: "#065F46" },
+  "Amended":              { bg: "#EFF6FF", c: "#2563EB" },
+  "Given Notice":         { bg: "#FFF7ED", c: "#C2410C" },
+  "Vacant":               { bg: "#F9FAFB", c: "#6B7280" },
+  "Confirmed":            { bg: "#ECFDF5", c: "#065F46" },
+  "Disputed":             { bg: "#FEF2F2", c: "#B91C1C" },
+  "Court Case":           { bg: "#FDF4FF", c: "#7E22CE" },
+  "Replaced":             { bg: "#FFFBEB", c: "#92400E" },
+  "Partial Paid":         { bg: "#F0F9FF", c: "#0369A1" },
+  "Replacement Chq":      { bg: "#FFF7ED", c: "#C2410C" },
+};
+
+export const STATUS_DARK = {
+  "Upcoming":             { bg: "#1a2f4a", c: "#93C5FD" },
+  "Collected":            { bg: "#3a2a08", c: "#FCD34D" },
+  "Deposited":            { bg: "#2e1a4f", c: "#C4B5FD" },
+  "Pending Verification": { bg: "#3a2a08", c: "#FCD34D" },
+  "Verified":             { bg: "#0d2a1a", c: "#4ADE80" },
+  "Cleared":              { bg: "#0d2d1a", c: "#6EE7B7" },
+  "Overdue":              { bg: "#3a0f0f", c: "#FCA5A5" },
+  "Returned":             { bg: "#3a0f0f", c: "#FCA5A5" },
+  "Active":               { bg: "#0d2d1a", c: "#6EE7B7" },
+  "Renewal Pending":      { bg: "#3a2a08", c: "#FCD34D" },
+  "Notice Sent":          { bg: "#3a2a08", c: "#FCD34D" },
+  "Pending":              { bg: "#3a2a08", c: "#FCD34D" },
+  "Transferred":          { bg: "#0d2d1a", c: "#6EE7B7" },
+  "Cash Paid":            { bg: "#0d2d1a", c: "#6EE7B7" },
+  "Amended":              { bg: "#1a2f4a", c: "#93C5FD" },
+  "Given Notice":         { bg: "#431407", c: "#FB923C" },
+  "Vacant":               { bg: "#1f2937", c: "#9CA3AF" },
+  "Confirmed":            { bg: "#0d2d1a", c: "#6EE7B7" },
+  "Disputed":             { bg: "#3a0f0f", c: "#FCA5A5" },
+  "Court Case":           { bg: "#2e1552", c: "#D8B4FE" },
+  "Replaced":             { bg: "#3a2908", c: "#FDE68A" },
+  "Partial Paid":         { bg: "#0c2a3a", c: "#7DD3FC" },
+  "Replacement Chq":      { bg: "#431407", c: "#FB923C" },
+};
+
+export function getStatusColor(status, dark) {
+  const map = dark ? STATUS_DARK : STATUS_LIGHT;
+  return map[status] || map["Upcoming"];
+}

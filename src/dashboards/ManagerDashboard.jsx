@@ -1,0 +1,68 @@
+import { useApp }        from "../context/AppContext";
+import { TasksWidget }   from "../components/tasks/TasksWidget";
+import { ChequesTable }  from "../components/cheques/ChequesTable";
+import { RenewalsTable } from "../components/renewals/RenewalsTable";
+import { StatCard, Badge } from "../components/ui/Badge";
+import { fmt }           from "../utils/format";
+import { COURTS }        from "../data/tasks";
+
+export function ManagerDashboard() {
+  const { cheques, transfers, role } = useApp();
+
+  const verifyQ  = cheques.filter((c) => ["Deposited","Pending Verification"].includes(c.status));
+  const returned = cheques.filter((c) => c.status === "Returned");
+  const pending  = transfers.filter((t) => t.status === "Pending");
+
+  return (
+    <>
+      <div className="ph">
+        <div className="ph-t">Manager Dashboard</div>
+        <div className="ph-s">Verification · Legal · Approvals</div>
+      </div>
+
+      <TasksWidget role={role} />
+
+      <div className="al al-b">
+        ⚠️ You are the account holder for Al Majaz Tower (ENBD ****4521). Your verifications on this property are flagged for Admin audit review — conflict of interest policy applies.
+      </div>
+
+      <div className="sg">
+        <StatCard icon="✅" iconBg="#ECFDF5" label="Verify Queue"      value={verifyQ.length}  sub="Awaiting your sign-off" />
+        <StatCard icon="⚖️" iconBg="#FEF2F2" label="Court Cases"       value={COURTS.length}  sub="Notice ends today" />
+        <StatCard icon="🔄" iconBg="#FDF2F8" label="Pending Transfers"  value={pending.length} sub={fmt(pending.reduce((s,t)=>s+t.amount,0))} />
+        <StatCard icon="💳" iconBg="#FFFBEB" label="Returned Cheques"   value={returned.length} sub="Penalty review needed" />
+      </div>
+
+      <ChequesTable
+        title="Verification Queue — Click to Clear or Return"
+        filter={(c) => ["Deposited","Pending Verification","Returned"].includes(c.status)}
+      />
+
+      {/* Courts */}
+      <div className="card">
+        <div className="card-h"><span className="card-t">Court Cases — RDSC</span></div>
+        <div className="tbl">
+          <table>
+            <thead>
+              <tr><th>Tenant</th><th>Property</th><th>Type</th><th>Claim</th><th>Status</th><th>Filing Date</th></tr>
+            </thead>
+            <tbody>
+              {COURTS.map((c) => (
+                <tr key={c.id}>
+                  <td><div className="td-m">{c.tenant}</div><div className="td-s">{c.unit}</div></td>
+                  <td>{c.property}</td>
+                  <td style={{ fontSize: 12 }}>{c.type}</td>
+                  <td className="td-a">{fmt(c.claimAED)}</td>
+                  <td><Badge s={c.status} /></td>
+                  <td style={{ fontWeight: 700, color: "#DC2626" }}>{c.canFile} ← Today</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <RenewalsTable />
+    </>
+  );
+}

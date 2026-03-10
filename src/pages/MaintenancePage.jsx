@@ -1,0 +1,137 @@
+import { useState, useMemo }        from "react";
+import { useApp }                   from "../context/AppContext";
+import { PriBadge, Badge, EmptyState } from "../components/ui/Badge";
+import { fmtDate }                  from "../utils/format";
+import { useEscapeKey }             from "../utils/hooks";
+
+const PRIORITIES = ["Urgent", "High", "Medium", "Low"];
+
+export function MaintenancePage() {
+  const { maintenanceLogs, properties, addMaintenanceLog } = useApp();
+
+  const [propFilter,   setPropFilter]   = useState("all");
+  const [statusFilter, setStatusFilter] = useState("Open");
+  const [showForm,     setShowForm]     = useState(false);
+  const [form,         setForm]         = useState({ title: "", priority: "Medium", propId: "", notes: "", status: "Open" });
+
+  useEscapeKey(() => setShowForm(false));
+
+  const allLogs = useMemo(() => {
+    const entries = [];
+    Object.entries(maintenanceLogs).forEach(([propId, logs]) => {
+      (logs || []).forEach((log) => entries.push({ ...log, propId }));
+    });
+    return entries
+      .filter((l) => propFilter === "all" || l.propId === propFilter)
+      .filter((l) => statusFilter === "All"  || l.status === statusFilter)
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }, [maintenanceLogs, propFilter, statusFilter]);
+
+  return (
+    <>
+      <div className="ph">
+        <div className="ph-t">Maintenance</div>
+        <div className="ph-s">Track open issues and repairs across all properties. Click + Log Issue to report a problem.</div>
+      </div>
+
+      <div className="tb">
+        <select className="form-in" style={{ width: "auto" }} value={propFilter} onChange={(e) => setPropFilter(e.target.value)}>
+          <option value="all">All Properties</option>
+          {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <select className="form-in" style={{ width: "auto" }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <option value="Open">Open</option>
+          <option value="In Progress">In Progress</option>
+          <option value="Resolved">Resolved</option>
+          <option value="All">All</option>
+        </select>
+        <button className="btn btn-p" onClick={() => setShowForm(true)}>+ Log Issue</button>
+      </div>
+
+      <div className="card">
+        <div className="tbl">
+          <table>
+            <thead>
+              <tr>
+                <th>Issue</th>
+                <th>Property</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Logged</th>
+              </tr>
+            </thead>
+            <tbody>
+              {allLogs.map((log) => (
+                <tr key={log.id}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{log.title}</div>
+                    {log.notes && <div style={{ fontSize: 11, color: "var(--tx3)" }}>{log.notes}</div>}
+                  </td>
+                  <td style={{ fontSize: 12 }}>{properties.find((p) => p.id === log.propId)?.name ?? log.propId}</td>
+                  <td><PriBadge p={log.priority} /></td>
+                  <td><Badge s={log.status || "Open"} /></td>
+                  <td style={{ fontSize: 11, color: "var(--tx3)" }}>
+                    {log.createdAt ? fmtDate(new Date(log.createdAt).toISOString().split("T")[0]) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {allLogs.length === 0 && (
+            <EmptyState icon="🔧" message="No maintenance issues"
+              sub={statusFilter === "Open" ? "No open issues. Use '+ Log Issue' to report a problem." : "Nothing matches this filter."} />
+          )}
+        </div>
+      </div>
+
+      {showForm && (
+        <>
+          <div className="ovl" style={{ zIndex: 55 }} onClick={() => setShowForm(false)} />
+          <div className="drawer">
+            <div className="drw-hd">
+              <div className="drw-t">Log Maintenance Issue</div>
+              <button className="drw-x" type="button" onClick={() => setShowForm(false)} aria-label="Close">✕</button>
+            </div>
+            <div className="drw-bd">
+              <div className="form-row">
+                <div className="form-lb">Property</div>
+                <select className="form-in" value={form.propId} onChange={(e) => setForm((f) => ({ ...f, propId: e.target.value }))}>
+                  <option value="">Select property…</option>
+                  {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+              <div className="form-row">
+                <div className="form-lb">Issue Title</div>
+                <input className="form-in" placeholder="e.g. AC unit not cooling in Unit 3" value={form.title} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
+              </div>
+              <div className="form-row">
+                <div className="form-lb">Priority</div>
+                <select className="form-in" value={form.priority} onChange={(e) => setForm((f) => ({ ...f, priority: e.target.value }))}>
+                  {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+                </select>
+              </div>
+              <div className="form-row">
+                <div className="form-lb">Notes</div>
+                <textarea className="form-in" rows={3} style={{ resize: "vertical" }} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} />
+              </div>
+            </div>
+            <div className="drw-ft">
+              <button
+                className="btn btn-p"
+                disabled={!form.propId || !form.title.trim()}
+                onClick={() => {
+                  addMaintenanceLog({ ...form, id: `ml${Date.now()}`, createdAt: Date.now() });
+                  setShowForm(false);
+                  setForm({ title: "", priority: "Medium", propId: "", notes: "", status: "Open" });
+                }}
+              >
+                Save Issue
+              </button>
+              <button className="btn" onClick={() => setShowForm(false)}>Cancel</button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
