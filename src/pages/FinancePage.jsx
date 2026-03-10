@@ -7,6 +7,7 @@ import { FileVatReturnDrawer }  from "../components/finance/FileVatReturnDrawer"
 import { SettleDepositDrawer }  from "../components/finance/SettleDepositDrawer";
 import { TransfersView }        from "./TransfersPage";
 import { ChequeDrawer }         from "../components/cheques/ChequeDrawer";
+import { ownerQuarterKey, ownerQuarterLabel, ownerQuarterDeadline, ownerRecentQuarters } from "../utils/quarters";
 
 function computePaymentInfo(targetId, allCheques) {
   const c = allCheques.find((x) => x.id === targetId);
@@ -16,52 +17,6 @@ function computePaymentInfo(targetId, allCheques) {
     .sort((a, b) => (a.due < b.due ? -1 : 1));
   const idx = group.findIndex((x) => x.id === targetId) + 1;
   return idx > 0 ? { idx, total: group.length } : null;
-}
-
-// ── Owner-aware quarter helpers ────────────────────────────────────────────────
-const MONTHS_ABB = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-
-// Key format: "YYYY-MM" (0-padded quarter start month)
-function ownerQuarterKey(dateStr, periodStart = 1) {
-  const d   = new Date(dateStr);
-  const m1  = d.getMonth() + 1; // 1-12
-  const off = (m1 - periodStart + 12) % 12;
-  const qOff     = Math.floor(off / 3) * 3;
-  const qStartM1 = ((periodStart - 1 + qOff) % 12) + 1;
-  let   qStartY  = d.getFullYear();
-  if (qStartM1 > m1) qStartY -= 1;
-  return `${qStartY}-${String(qStartM1).padStart(2, "0")}`;
-}
-
-function ownerQuarterLabel(qKey) {
-  const [year, mStr] = qKey.split("-");
-  const startM = parseInt(mStr);
-  const endM   = ((startM - 1 + 2) % 12) + 1;
-  const endY   = endM < startM ? parseInt(year) + 1 : parseInt(year);
-  return `${MONTHS_ABB[startM-1]} – ${MONTHS_ABB[endM-1]} ${endY}`;
-}
-
-// Returns "YYYY-MM-DD" of the VAT submission deadline for a given quarter key
-function ownerQuarterDeadline(qKey, submissionDays = 28) {
-  const [year, mStr] = qKey.split("-");
-  const startM = parseInt(mStr);
-  const endM   = ((startM - 1 + 2) % 12) + 1; // 1-indexed
-  const endY   = endM < startM ? parseInt(year) + 1 : parseInt(year);
-  // endM as 0-indexed = next month after quarter end
-  const due = new Date(endY, endM, submissionDays);
-  return due.toISOString().slice(0, 10);
-}
-
-// Last `count` quarters for a given period start month
-function ownerRecentQuarters(periodStart = 1, count = 4) {
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const keys = [ownerQuarterKey(todayStr, periodStart)];
-  for (let i = 1; i < count; i++) {
-    const [y, m] = keys[keys.length - 1].split("-").map(Number);
-    const d = new Date(y, m - 4, 1); // 3 months back from quarter start
-    keys.push(ownerQuarterKey(d.toISOString().slice(0, 10), periodStart));
-  }
-  return [...new Set(keys)];
 }
 
 // ── VAT Statement export ───────────────────────────────────────────────────────

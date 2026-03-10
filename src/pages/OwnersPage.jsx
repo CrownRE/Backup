@@ -3,6 +3,7 @@ import { useApp }            from "../context/AppContext";
 import { fmt }               from "../utils/format";
 import { Badge }             from "../components/ui/Badge";
 import { NewOwnerDrawer }    from "../components/owners/NewOwnerDrawer";
+import { ownerQuarterKey, ownerQuarterDeadline } from "../utils/quarters";
 
 // Cheque statuses that count as "expected / in-pipeline" income
 const PENDING_STATUSES = [
@@ -148,17 +149,10 @@ export function OwnersPage() {
                   <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 2 }}>
                     {owner.phone}{owner.email ? ` · ${owner.email}` : ""}
                     {owner.trn && (() => {
-                      const ps  = owner.vatPeriodStart    || 1;
-                      const sd  = owner.vatSubmissionDays || 28;
-                      const m1  = new Date().getMonth() + 1;
-                      const off = (m1 - ps + 12) % 12;
-                      const qOff     = Math.floor(off / 3) * 3;
-                      const qStartM1 = ((ps - 1 + qOff) % 12) + 1;
-                      let   qStartY  = new Date().getFullYear();
-                      if (qStartM1 > m1) qStartY -= 1;
-                      const endM = ((qStartM1 - 1 + 2) % 12) + 1;
-                      const endY = endM < qStartM1 ? qStartY + 1 : qStartY;
-                      const due  = new Date(endY, endM, sd);
+                      const ps    = owner.vatPeriodStart    || 1;
+                      const sd    = owner.vatSubmissionDays || 28;
+                      const qKey  = ownerQuarterKey(new Date().toISOString().slice(0, 10), ps);
+                      const due   = new Date(ownerQuarterDeadline(qKey, sd));
                       return (
                         <span style={{ marginLeft: 6 }}>
                           · TRN <strong style={{ color: "var(--tx2)" }}>{owner.trn}</strong>
