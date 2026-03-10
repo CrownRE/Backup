@@ -1,0 +1,205 @@
+import { useState } from "react";
+import { useApp }   from "../../context/AppContext";
+import { fmt }      from "../../utils/format";
+import { SettleDepositDrawer } from "../../components/finance/SettleDepositDrawer";
+
+function DepositStatementModal({ tenant, contract, onClose }) {
+  const lines = [
+    "SECURITY DEPOSIT SETTLEMENT STATEMENT",
+    "======================================",
+    `Tenant:   ${tenant.name}`,
+    `Unit:     ${contract.unit}`,
+    `Settled:  ${contract.depositSettledAt ? new Date(contract.depositSettledAt).toLocaleDateString("en-GB", { day:"2-digit", month:"long", year:"numeric" }) : "—"}`,
+    "",
+    `Security Deposit Held:    ${fmt(contract.securityDeposit)}`,
+  ];
+  if (contract.depositDeductions?.length > 0) {
+    lines.push("Deductions:");
+    contract.depositDeductions.forEach((d) => {
+      lines.push(`  - ${d.reason || "Deduction"}:${" ".repeat(Math.max(1, 20 - (d.reason || "Deduction").length))}${fmt(parseFloat(d.amount) || 0)}`);
+    });
+    const total = contract.depositDeductions.reduce((s, d) => s + (parseFloat(d.amount) || 0), 0);
+    lines.push(`  Total Deductions:         ${fmt(total)}`);
+  }
+  const totalDeductions = (contract.depositDeductions || []).reduce((s, d) => s + (parseFloat(d.amount) || 0), 0);
+  const refund   = contract.depositRefundedAmount || 0;
+  const retained = contract.securityDeposit - totalDeductions - refund;
+  lines.push("");
+  lines.push(`Refund Amount:            ${fmt(refund)}`);
+  lines.push(`Retained / Forfeited:     ${fmt(Math.max(0, retained))}`);
+
+  return (
+    <>
+      <div className="ovl" style={{ zIndex: 60 }} onClick={onClose} />
+      <div className="drawer" style={{ width: 480 }}>
+        <div className="drw-hd">
+          <div className="drw-t">Settlement Statement — {tenant.name}</div>
+          <button className="drw-x" type="button" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <div className="drw-bd">
+          <textarea
+            readOnly
+            style={{
+              width: "100%", height: 260, fontFamily: "monospace", fontSize: 11,
+              background: "var(--sf)", border: "1px solid var(--bd)",
+              borderRadius: 6, padding: 10, color: "var(--tx)",
+              resize: "none", boxSizing: "border-box",
+            }}
+            value={lines.join("\n")}
+          />
+        </div>
+        <div className="drw-ft">
+          <button className="btn" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function DepositsView() {
+  const { contracts, tenants, units } = useApp();
+  const [depositDrawer, setDepositDrawer] = useState(null); // { tenant, contract, unit }
+  const [stmtModal,     setStmtModal]     = useState(null); // { tenant, contract }
+  const [depositTab,    setDepositTab]    = useState("held");
+
+  const depositContracts = contracts.filter((c) => (c.securityDeposit || 0) > 0);
+  const heldContracts    = depositContracts.filter((c) => c.depositStatus !== "Settled");
+  const settledContracts = depositContracts.filter((c) => c.depositStatus === "Settled");
+
+  return (
+    <>
+      {depositDrawer && (
+        <SettleDepositDrawer
+          tenant={depositDrawer.tenant}
+          contract={depositDrawer.contract}
+          unit={depositDrawer.unit}
+          onClose={() => setDepositDrawer(null)}
+        />
+      )}
+      {stmtModal && (
+        <DepositStatementModal
+          tenant={stmtModal.tenant}
+          contract={stmtModal.contract}
+          onClose={() => setStmtModal(null)}
+        />
+      )}
+
+      <div>
+        <div className="sect-hd" style={{ fontSize: 15, marginBottom: 12 }}>Security Deposits</div>
+
+        <div style={{ display: "flex", gap: 4, marginBottom: 16 }}>
+          {[["held", `Held (${heldContracts.length})`], ["settled", `Settled (${settledContracts.length})`]].map(([id, label]) => (
+            <button
+              key={id}
+              className="btn"
+              style={{
+                fontSize: 12, padding: "5px 14px",
+                background: depositTab === id ? "var(--ac)" : undefined,
+                color:      depositTab === id ? "#fff"      : undefined,
+                fontWeight: depositTab === id ? 700         : undefined,
+              }}
+              onClick={() => setDepositTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {depositTab === "held" && (
+          <>
+            {heldContracts.length === 0 ? (
+              <div style={{ color: "var(--tx3)", fontSize: 13 }}>No held deposits.</div>
+            ) : (
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 10, overflow: "hidden" }}>
+                <thead>
+                  <tr style={{ background: "var(--sf2)" }}>
+                    <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Tenant</th>
+                    <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Unit</th>
+                    <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Property</th>
+                    <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Deposit</th>
+                    <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {heldContracts.map((c) => {
+                    const t    = tenants.find((ten) => ten.id === c.tenantId);
+                    const unit = units.find((u) => u.id === c.unitId);
+                    return (
+                      <tr key={c.id} style={{ borderTop: "1px solid var(--bd)" }}>
+                        <td style={{ padding: "10px 14px" }}><strong>{t?.name || c.tenant}</strong></td>
+                        <td style={{ padding: "10px 14px", color: "var(--tx2)" }}>{c.unit}</td>
+                        <td style={{ padding: "10px 14px", color: "var(--tx2)" }}>{c.prop}</td>
+                        <td style={{ padding: "10px 14px", textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+                          {fmt(c.securityDeposit)}
+                        </td>
+                        <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                          <button
+                            className="btn btn-p"
+                            style={{ fontSize: 11, padding: "4px 12px" }}
+                            onClick={() => setDepositDrawer({ tenant: t || { name: c.tenant }, contract: c, unit })}
+                          >
+                            Settle / Refund
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+
+        {depositTab === "settled" && (
+          <>
+            {settledContracts.length === 0 ? (
+              <div style={{ color: "var(--tx3)", fontSize: 13 }}>No settled deposits yet.</div>
+            ) : (
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 10, overflow: "hidden" }}>
+                <thead>
+                  <tr style={{ background: "var(--sf2)" }}>
+                    <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Tenant</th>
+                    <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Unit</th>
+                    <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Deposit</th>
+                    <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Refunded</th>
+                    <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Settled On</th>
+                    <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Statement</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {settledContracts.map((c) => {
+                    const t = tenants.find((ten) => ten.id === c.tenantId);
+                    return (
+                      <tr key={c.id} style={{ borderTop: "1px solid var(--bd)" }}>
+                        <td style={{ padding: "10px 14px" }}><strong>{t?.name || c.tenant}</strong></td>
+                        <td style={{ padding: "10px 14px", color: "var(--tx2)" }}>{c.unit}</td>
+                        <td style={{ padding: "10px 14px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                          {fmt(c.securityDeposit)}
+                        </td>
+                        <td style={{ padding: "10px 14px", textAlign: "right", fontWeight: 700, color: "#15803D", fontVariantNumeric: "tabular-nums" }}>
+                          {fmt(c.depositRefundedAmount || 0)}
+                        </td>
+                        <td style={{ padding: "10px 14px", color: "var(--tx2)" }}>
+                          {c.depositSettledAt ? new Date(c.depositSettledAt).toLocaleDateString("en-GB") : "—"}
+                        </td>
+                        <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                          <button
+                            className="btn"
+                            style={{ fontSize: 11, padding: "4px 12px" }}
+                            onClick={() => setStmtModal({ tenant: t || { name: c.tenant }, contract: c })}
+                          >
+                            View Statement
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}

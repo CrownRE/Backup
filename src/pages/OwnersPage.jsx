@@ -1,4 +1,4 @@
-import { useState }          from "react";
+import { useState, useMemo } from "react";
 import { useApp }            from "../context/AppContext";
 import { fmt }               from "../utils/format";
 import { Badge }             from "../components/ui/Badge";
@@ -102,6 +102,15 @@ export function OwnersPage() {
   const [showNew,  setShowNew]  = useState(false);
   const [editFor,  setEditFor]  = useState(null);
 
+  // Memoize all owner stats — recalculates only when source data changes
+  const statsMap = useMemo(() => {
+    const map = new Map();
+    owners.forEach((owner) => {
+      map.set(owner.id, computeStats(owner, properties, units, cheques, transfers, maintenanceLogs));
+    });
+    return map;
+  }, [owners, properties, units, cheques, transfers, maintenanceLogs]);
+
   // Page-level totals (non-duplicated — based on full property values, not stake-weighted)
   const totalPortfolio = properties.reduce((s, p) => s + (p.value || 0), 0);
   const totalCleared   = cheques.filter((c) => c.status === "Cleared").reduce((s, c) => s + c.amount, 0);
@@ -123,7 +132,7 @@ export function OwnersPage() {
       </div>
 
       {owners.map((owner) => {
-        const s      = computeStats(owner, properties, units, cheques, transfers, maintenanceLogs);
+        const s      = statsMap.get(owner.id);
         const isOpen = expanded === owner.id;
 
         return (

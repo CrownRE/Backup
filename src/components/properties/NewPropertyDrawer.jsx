@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useApp }   from "../../context/AppContext";
 import { fmt }      from "../../utils/format";
+import { DEFAULT_RESERVE_PCT } from "../../utils/businessRules";
 
 const PROP_TYPES    = ["Commercial","Residential","Industrial","Mixed-Use","Investment","Petrol Station","School","Farm"];
 const PROP_STATUSES = ["Built","Unbuilt","Developing"];
@@ -69,7 +70,7 @@ export function NewPropertyDrawer({ onClose }) {
       capitalInvestment: parseFloat(capitalInvestment) || 0,
       totalInvestment,
       vatTrnOwnerId:    vatTrnOwnerId || null,
-      maintenanceReservePct:     5,
+      maintenanceReservePct:     DEFAULT_RESERVE_PCT,
       maintenanceReserveBalance: 0,
       bankAccountHolder:  { roleId: "manager",    name: "Omar Al-Nasser"  },
       bankRepresentative: { roleId: "accountant", name: "Ahmed Al-Sayed" },
