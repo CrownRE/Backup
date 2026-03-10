@@ -128,3 +128,67 @@ Drawers are rendered inline at the bottom of their parent page/component (not po
 ### Lease Wizard (NewLeaseDrawer / RenewalLeaseDrawer)
 
 Both are 3-step wizards: Step 1 = tenant info, Step 2 = contract terms + cheque schedule, Step 3 = attestation (Ejari contract number + cheque numbers). `handleCreate()` runs at end of Step 2 (creates tenant + contract with `status: "Pending"`), `handleAttest()` runs at end of Step 3 (sets `status: "Active"`, updates unit to Occupied, creates expense if attestation fee > 0).
+
+### VAT & Cheque Amounts
+
+Cheques have three amount fields:
+- `amount` — base rent (used for owner share calculations: `amount * stake / 100`)
+- `vatAmount` — VAT portion (0 if no VAT)
+- `totalWithVat` — physical cheque amount (what tenant actually pays)
+
+**Always display `totalWithVat || amount`** in any UI showing cheque amounts. Owner share calculations stay on `amount` (base rent) — VAT is government revenue, not owner income.
+
+VAT modes on contracts:
+- `vatMode: "included"` — each rent cheque embeds VAT (e.g. 26,250 = 25,000 rent + 1,250 VAT)
+- `vatMode: "separate"` — rent cheques at base rent; one extra `isVatCheque: true` cheque for total VAT
+
+**Grand total formula** (both modes): `scheduleTotal + vatAmt + (securityDeposit || 0)`
+
+### Owner VAT Period Settings
+
+Owners with a TRN have two extra fields for custom VAT quarter configuration:
+- `vatPeriodStart` (int 1–12) — which month starts a quarter (default 1 = Jan)
+- `vatSubmissionDays` (int 1–60) — days after quarter end before filing deadline (default 28)
+
+Quarter key format: `"YYYY-MM"` (year + zero-padded start month of the quarter). Helper functions for this logic currently live in `FinancePage.jsx` (file-level): `ownerQuarterKey(dateStr, periodStart)`, `ownerQuarterLabel(qKey)`, `ownerQuarterDeadline(qKey, submissionDays)`, `ownerRecentQuarters(periodStart, count)`. **These are duplicated in OwnersPage.jsx as an inline IIFE** — planned extraction to `src/utils/quarters.js`.
+
+### VAT Returns
+
+`vatReturns` (persisted as `alwan_vat`) stores filed returns. Each entry: `{ id, ownerId, ownerName, trn, propNames[], period (YYYY-MM), vatCollected, vatFiled, ref, filedAt, status: "Filed" }`.
+
+`FinancePage` renders the VAT Accounts section with clickable quarterly rows that expand to show cleared VAT cheques (`vatDrilldown` state). Filing triggers `exportVatStatement()` which downloads a `.txt` tax statement.
+
+---
+
+## Version Control & Restore Points
+
+Git is initialized in this repo. Current restore point:
+- **Tag:** `v1.0-restore-point` (commit `72805e1`)
+- **To revert all files:** `git checkout v1.0-restore-point -- .`
+- **Create new restore point:** `git add -A && git commit -m "message" && git tag vX.Y-description`
+
+---
+
+## Improvement Roadmap (Sequenced)
+
+Planned improvements from the 3-agent audit. Implement in this order:
+
+### Sprint 1 — Critical Fixes (no visual change)
+1. **ID collision** — Replace all `Date.now()` with `crypto.randomUUID()` in: `NewOwnerDrawer.jsx`, `NewPropertyDrawer.jsx`, `NewLeaseDrawer.jsx`, `PartialForm.jsx`, `ReplacementForm.jsx`, `FileVatReturnDrawer.jsx`, `SettleDepositDrawer.jsx`, and anywhere else `_${Date.now()}` appears. Add duplicate-ID guard in `addCheque()`.
+2. **canTransition() in context** — Call `canTransition(oldStatus, updated.status)` inside `updateCheque()` in `AppContext.jsx` before applying the update.
+3. **Quarter logic extraction** — Move `ownerQuarterKey/Label/Deadline/RecentQuarters` from `FinancePage.jsx` to `src/utils/quarters.js`. Update `OwnersPage.jsx` IIFE to import from there.
+
+### Sprint 2 — Architecture
+4. **Split AppContext** — Extract `AuthContext` (role, ownerName, dark, collapsed), `FinanceContext` (cheques, transfers, vatReturns, expenses), `EntityContext` (properties, units, tenants, contracts, owners), `OperationsContext` (tasks, notices, leads, comms, courts, maintenanceLogs).
+5. **Memoize computeStats()** — Wrap OwnersPage owner stats in `useMemo` keyed on `[owners, properties, units, cheques, transfers, maintenanceLogs]`.
+6. **Config constants** — Move magic numbers (BOUNCE_FEE=500, RESERVE_PCT=5, GRACE_PERIOD=5, EJARI_DAYS=90) into `src/constants/config.js`.
+
+### Sprint 3 — UI/UX
+7. **Mobile badge counts** — Extract `getBadge()` logic from `Sidebar.jsx` and `BottomNav.jsx` into shared `useBadgeLogic()` hook. Show counts on mobile nav.
+8. **Form validation CSS** — Add `.form-in.error`, `.form-error`, `.al-s` (success alert), required field indicator to `global.css`.
+9. **Semantic color variables** — Add `--c-success`, `--c-success-bg`, `--c-error`, `--c-error-bg`, `--c-warning`, `--c-warning-bg` to CSS variables.
+
+### Sprint 4 — Data Integrity
+10. **localStorage error surfacing** — Surface `QuotaExceededError` and corrupt JSON as user-visible warnings. Add Export Data button.
+11. **RBAC in context** — Pass `role` into context mutation functions; validate `can(role, permission)` before executing.
+12. **VAT mode lock** — Prevent changing `vatMode` on a contract after its first cheque has been created.
