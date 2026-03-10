@@ -11,7 +11,7 @@ function LeadForm({ unit, onAdd, onClose }) {
   const [notes, setNotes] = useState("");
   const handle = () => {
     if (!name.trim()) return;
-    onAdd({ id: `lead_${Date.now()}`, unitId: unit.id, unit: unit.no, prop: unit.prop, name: name.trim(), phone: phone.trim(), notes: notes.trim(), date: TODAY, status: "Inquiry" });
+    onAdd({ id: `lead_${crypto.randomUUID()}`, unitId: unit.id, unit: unit.no, prop: unit.prop, name: name.trim(), phone: phone.trim(), notes: notes.trim(), date: TODAY, status: "Inquiry" });
     onClose();
   };
   return (

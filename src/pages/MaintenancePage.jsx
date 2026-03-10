@@ -120,7 +120,7 @@ export function MaintenancePage() {
                 className="btn btn-p"
                 disabled={!form.propId || !form.title.trim()}
                 onClick={() => {
-                  addMaintenanceLog({ ...form, id: `ml${Date.now()}`, createdAt: Date.now() });
+                  addMaintenanceLog({ ...form, id: `ml_${crypto.randomUUID()}`, createdAt: Date.now() });
                   setShowForm(false);
                   setForm({ title: "", priority: "Medium", propId: "", notes: "", status: "Open" });
                 }}

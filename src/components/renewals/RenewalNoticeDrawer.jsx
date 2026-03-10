@@ -109,7 +109,7 @@ export function RenewalNoticeDrawer({ tenant, contract, type = "renewal", onClos
 
     updateContract({ ...contract, history: [...(contract.history || []), historyEntry] });
     addNotice({
-      id:         `notice_${Date.now()}`,
+      id:         `notice_${crypto.randomUUID()}`,
       tenantId:   tenant.id,
       contractId: contract.id,
       tenantName: tenant.name,

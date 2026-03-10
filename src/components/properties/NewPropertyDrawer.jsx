@@ -51,7 +51,7 @@ export function NewPropertyDrawer({ onClose }) {
     const resolvedBank = bank === "other" ? customBank.trim() : bank;
 
     const newProp = {
-      id:               `p_${Date.now()}`,
+      id:               `p_${crypto.randomUUID()}`,
       name:             name.trim(),
       companyCode:      companyCode.trim(),
       area:             area.trim(),

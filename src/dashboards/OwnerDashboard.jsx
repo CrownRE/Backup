@@ -66,7 +66,7 @@ export function OwnerDashboard() {
       history: [...cheque.history, `Disputed by ${OWNER_NAME} — "${note}" — ${fmtTS()}`],
     });
     addTask({
-      id:         `dispute_${cheque.id}_${Date.now()}`,
+      id:         `dispute_${cheque.id}_${crypto.randomUUID().slice(0, 8)}`,
       key:        `dispute_${cheque.id}`,
       text:       `Owner ${OWNER_NAME} disputed ${cheque.no} (${cheque.tenant}, ${fmt(cheque.amount)}): "${note}"`,
       pri:        "High",

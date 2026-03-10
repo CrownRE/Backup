@@ -17,7 +17,7 @@ export function ReplacementForm({ cheque, currentUser, onClose, onBack, onUpdate
     if (!replDue)       { setError("Replacement due date is required."); return; }
     const ts = fmtTS();
     addCheque({
-      id:           `chq_repl_${Date.now()}`,
+      id:           `chq_repl_${crypto.randomUUID()}`,
       no:           replNo.trim(),
       tenant:       cheque.tenant,
       unit:         cheque.unit,

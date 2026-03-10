@@ -17,7 +17,7 @@ export function FileVatReturnDrawer({ owner, propNames, period, vatCollected, ch
     if (!filedAt)    { setError("Filing date is required."); return; }
 
     const filed = {
-      id:           `vr_${Date.now()}`,
+      id:           `vr_${crypto.randomUUID()}`,
       ownerId:      owner.id,
       ownerName:    owner.name,
       trn:          owner.trn,

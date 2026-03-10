@@ -59,7 +59,7 @@ function buildEmail(cheque, returnReason, tenantName) {
 function buildBounceTasks(cheque, note, bounceCount) {
   const base = `${cheque.tenant} (${cheque.unit}) — ${cheque.no}`;
   const rep   = getBankRep(cheque.bank);
-  const ts    = Date.now();
+  const ts    = crypto.randomUUID().slice(0, 8);
 
   return [
     // Task 1 — Leasing: notify the tenant within 24h

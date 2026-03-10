@@ -20,7 +20,7 @@ export function PartialForm({ cheque, currentUser, onClose, onBack, onUpdate }) 
     const ts      = fmtTS();
     const balance = cheque.amount - amt;
     addCheque({
-      id: `chq_part_${Date.now()}`, no: `PART_${cheque.no}`,
+      id: `chq_part_${crypto.randomUUID()}`, no: `PART_${cheque.no}`,
       tenant: cheque.tenant, unit: cheque.unit, prop: cheque.prop, bank: cheque.bank,
       amount: amt, vatAmount: 0, totalWithVat: amt,
       due: TODAY, status: "Collected",
@@ -29,7 +29,7 @@ export function PartialForm({ cheque, currentUser, onClose, onBack, onUpdate }) 
       history: [`Partial payment ${fmt(amt)} collected — balance ${fmt(balance)} due ${balanceDue} — by ${currentUser} — ${ts}`],
     });
     addCheque({
-      id: `chq_bal_${Date.now()}`, no: `BAL_${cheque.no}`,
+      id: `chq_bal_${crypto.randomUUID()}`, no: `BAL_${cheque.no}`,
       tenant: cheque.tenant, unit: cheque.unit, prop: cheque.prop, bank: cheque.bank,
       amount: balance, vatAmount: 0, totalWithVat: balance,
       due: balanceDue, status: "Upcoming",

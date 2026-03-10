@@ -47,7 +47,7 @@ export function NewOwnerDrawer({ owner, onClose }) {
     if (isEdit) {
       updateOwner({ ...owner, ...data });
     } else {
-      setOwners((os) => [...os, { id: `own_${Date.now()}`, ...data }]);
+      setOwners((os) => [...os, { id: `own_${crypto.randomUUID()}`, ...data }]);
     }
     onClose();
   };

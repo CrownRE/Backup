@@ -205,7 +205,7 @@ function TenantDrawer({ tenant, contract, allContracts, cheques, commsMap, onAdd
                     style={{ fontSize: 11 }}
                     onClick={() => {
                       if (!commNotes.trim()) return;
-                      onAddComm(tenant.id, { id: `comm_${Date.now()}`, date: commDate, type: commType, notes: commNotes.trim() });
+                      onAddComm(tenant.id, { id: `comm_${crypto.randomUUID()}`, date: commDate, type: commType, notes: commNotes.trim() });
                       setCommNotes("");
                     }}
                   >+ Log</button>

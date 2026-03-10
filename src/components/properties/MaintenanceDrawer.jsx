@@ -25,7 +25,7 @@ export function MaintenanceDrawer({ property, onClose }) {
     if (paidFromReserve && costNum > reserveBalance) { setError("Cost exceeds reserve balance. Use Owner Expense or reduce the amount."); return; }
 
     logMaintenance(property.id, {
-      id:             `ml_${Date.now()}`,
+      id:             `ml_${crypto.randomUUID()}`,
       propId:         property.id,
       date,
       description:    description.trim(),

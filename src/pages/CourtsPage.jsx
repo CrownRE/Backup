@@ -27,7 +27,7 @@ export function CourtsPage() {
       notes: `Filed with RDSC on ${TODAY}.`,
     });
     addTask({
-      id:         `court_filed_${c.id}_${Date.now()}`,
+      id:         `court_filed_${c.id}_${crypto.randomUUID().slice(0, 8)}`,
       key:        `court_filed_${c.id}`,
       text:       `Court case filed: ${c.tenant} (${c.unit}) — ${fmt(c.claimAED)} claim submitted to RDSC on ${TODAY}.`,
       pri:        "High",

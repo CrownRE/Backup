@@ -62,7 +62,7 @@ export function NewUnitDrawer({ property, onClose }) {
         setError(`Unit ${no.trim()} already exists in ${property.name}.`); return;
       }
       const newUnit = {
-        id:           `u_${Date.now()}`,
+        id:           `u_${crypto.randomUUID()}`,
         propId:       property.id,
         prop:         property.name,
         no:           no.trim(),
@@ -88,7 +88,7 @@ export function NewUnitDrawer({ property, onClose }) {
         const unitNo = `${prefix.trim()}${String(n).padStart(2, "0")}`;
         if (!units.some((u) => u.propId === property.id && u.no === unitNo)) {
           newUnits.push({
-            id:           `u_${Date.now()}_${n}`,
+            id:           `u_${crypto.randomUUID()}`,
             propId:       property.id,
             prop:         property.name,
             no:           unitNo,
