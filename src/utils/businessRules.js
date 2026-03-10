@@ -179,7 +179,7 @@ export const VALID_TRANSITIONS = {
   Collected:            ["Deposited", "Amended", "Cash Paid"],
   Deposited:            ["Pending Verification", "Verified", "Returned"],
   "Pending Verification": ["Verified", "Cleared", "Returned"],
-  Verified:             ["Cleared"],            // manager approved → can now be cleared
+  Verified:             ["Cleared", "Returned"], // manager approved → cleared; or returned if bank bounces after verification
   Returned:             ["Cash Paid", "Replaced", "Partial Paid"],
   Replaced:             [],                     // terminal state — replacement cheque issued
   "Partial Paid":       [],                     // terminal state — partial collected, balance cheque issued

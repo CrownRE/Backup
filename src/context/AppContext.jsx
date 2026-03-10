@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from "react";
-import { TODAY }         from "../utils/dates";
+import { TODAY }          from "../utils/dates";
+import { canTransition }  from "../utils/businessRules";
 import { initCheques }   from "../data/cheques";
 import { initTransfers } from "../data/transfers";
 import { UNITS }         from "../data/units";
@@ -119,6 +120,16 @@ export function AppProvider({ children }) {
   const addCheque = (cheque) => setCheques((cs) => [...cs, cheque]);
 
   const updateCheque = (updated) => {
+    // Guard: enforce state machine — reject invalid status transitions
+    const current = cheques.find((c) => c.id === updated.id);
+    if (current && updated.status && updated.status !== current.status) {
+      const check = canTransition(current.status, updated.status);
+      if (!check.ok) {
+        console.error(`[updateCheque] Blocked: ${current.status} → ${updated.status} — ${check.reason}`);
+        return;
+      }
+    }
+
     // _newTasks: array of tasks to dispatch on bounce (leasing + owner + bank rep)
     if (updated._newTasks) {
       setDynamicTasks((ts) => {
