@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp }   from "../../context/AppContext";
+import { Drawer }   from "../layout/Drawer";
 
 export function NewOwnerDrawer({ owner, onClose }) {
   const { setOwners, updateOwner } = useApp();
@@ -53,15 +54,16 @@ export function NewOwnerDrawer({ owner, onClose }) {
   };
 
   return (
-    <>
-      <div className="ovl" style={{ zIndex: 55 }} onClick={onClose} />
-      <div className="drawer">
-        <div className="drw-hd">
-          <div className="drw-t">{isEdit ? `Edit — ${owner.name}` : "New Owner"}</div>
-          <button className="drw-x" type="button" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-
-        <div className="drw-bd">
+    <Drawer
+      title={isEdit ? `Edit — ${owner.name}` : "New Owner"}
+      onClose={onClose}
+      footer={<>
+        <button className="btn btn-p" onClick={handleSave}>
+          {isEdit ? "Save Changes" : "Add Owner"}
+        </button>
+        <button className="btn" onClick={onClose}>Cancel</button>
+      </>}
+    >
           {error && <div className="al al-r" style={{ marginBottom: 10 }}>{error}</div>}
 
           <div className="form-row">
@@ -141,20 +143,11 @@ export function NewOwnerDrawer({ owner, onClose }) {
             </div>
           )}
 
-          <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 10 }}>
-            {isEdit
-              ? "Property ownership stakes are managed per-property in the Properties page."
-              : "Once added, assign this owner to properties via the Properties page."}
-          </div>
-        </div>
-
-        <div className="drw-ft">
-          <button className="btn btn-p" onClick={handleSave}>
-            {isEdit ? "Save Changes" : "Add Owner"}
-          </button>
-          <button className="btn" onClick={onClose}>Cancel</button>
-        </div>
+      <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 10 }}>
+        {isEdit
+          ? "Property ownership stakes are managed per-property in the Properties page."
+          : "Once added, assign this owner to properties via the Properties page."}
       </div>
-    </>
+    </Drawer>
   );
 }

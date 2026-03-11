@@ -5,6 +5,7 @@ import { TODAY }      from "../../utils/dates";
 import { useEscapeKey } from "../../utils/hooks";
 import { ROLES }      from "../../constants/roles";
 import { useApp }     from "../../context/AppContext";
+import { buildChequeHierarchy } from "../../utils/cheques";
 import { AmendForm }       from "./actions/AmendForm";
 import { CashSwapForm }    from "./actions/CashSwapForm";
 import { GiveNoticeForm }  from "./actions/GiveNoticeForm";
@@ -482,15 +483,7 @@ export function ChequeDrawer({ cheque, role, paymentInfo, onClose, onUpdate }) {
           const unitCheques = cheques
             .filter((c) => c.unit === cheque.unit && c.tenant === cheque.tenant && !c.isDeposit)
             .sort((a, b) => (a.due < b.due ? -1 : 1));
-          const subsByParent = {};
-          unitCheques.forEach((c) => {
-            if (c.replacesId) {
-              if (!subsByParent[c.replacesId]) subsByParent[c.replacesId] = [];
-              subsByParent[c.replacesId].push(c);
-            }
-          });
-          Object.values(subsByParent).forEach((arr) => arr.sort((a, b) => (a.due < b.due ? -1 : 1)));
-          const rootItems = unitCheques.filter((c) => !c.replacesId);
+          const { subsByParent, rootItems } = buildChequeHierarchy(unitCheques);
           return (
             <div className="drw-bd">
               {contract ? (

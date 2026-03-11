@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useApp }                               from "../../context/AppContext";
 import { fmt, fmtDate }                         from "../../utils/format";
 import { addDays, addYears, addMonths, nextChequeNo } from "../../utils/dates";
-import { useEscapeKey } from "../../utils/hooks";
+import { Drawer }       from "../layout/Drawer";
 
 const CHEQUE_COUNTS = [1, 2, 4, 6, 12];
 
@@ -29,7 +29,6 @@ function Row({ label, children, hint }) {
 
 export function NewLeaseDrawer({ onClose }) {
   const { properties, units, cheques, addTenant, addContract, updateContract, setUnits, setCheques, addExpense } = useApp();
-  useEscapeKey(onClose);
 
   const [step,  setStep]  = useState(1);
   const [error, setError] = useState("");
@@ -389,15 +388,10 @@ export function NewLeaseDrawer({ onClose }) {
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
-    <>
-      <div className="ovl" style={{ zIndex: 55 }} onClick={onClose} />
-      <div className="drawer">
-        <div className="drw-hd">
-          <div className="drw-t">New Lease</div>
-          <button className="drw-x" type="button" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-
-        {/* Step tabs */}
+    <Drawer
+      title="New Lease"
+      onClose={onClose}
+      headerExtra={
         <div style={{ display: "flex", borderBottom: "1px solid var(--bd)" }}>
           {["Tenant Info", "Contract Terms", "Attestation"].map((label, idx) => (
             <div key={label}
@@ -413,8 +407,40 @@ export function NewLeaseDrawer({ onClose }) {
             </div>
           ))}
         </div>
-
-        <div className="drw-bd">
+      }
+      footer={
+        <>
+          {step === 1 && (
+            <>
+              <button className="btn btn-p"
+                onClick={() => { setError(""); if (validateStep1()) setStep(2); }}>
+                Next: Contract Terms →
+              </button>
+              <button className="btn" onClick={onClose}>Cancel</button>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <button className="btn btn-p" onClick={handleCreate}
+                disabled={!unitId || !leaseStart || !leaseEnd || !rent || !scheduleValid}>
+                Create Lease →
+              </button>
+              <button className="btn" onClick={() => { setError(""); setStep(1); }}>← Back</button>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <button className="btn btn-p" onClick={handleAttest}>
+                ✓ Complete Lease (Attest)
+              </button>
+              <button className="btn" style={{ fontSize: 11 }} onClick={onClose}>
+                Skip — Attest Later
+              </button>
+            </>
+          )}
+        </>
+      }
+    >
           {error && <div className="al al-r" style={{ marginBottom: 10 }}>{error}</div>}
 
           {/* ── STEP 1 ────────────────────────────────────────────────────── */}
@@ -827,40 +853,6 @@ export function NewLeaseDrawer({ onClose }) {
               </Row>
             </>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="drw-ft">
-          {step === 1 && (
-            <>
-              <button className="btn btn-p"
-                onClick={() => { setError(""); if (validateStep1()) setStep(2); }}>
-                Next: Contract Terms →
-              </button>
-              <button className="btn" onClick={onClose}>Cancel</button>
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <button className="btn btn-p" onClick={handleCreate}
-                disabled={!unitId || !leaseStart || !leaseEnd || !rent || !scheduleValid}>
-                Create Lease →
-              </button>
-              <button className="btn" onClick={() => { setError(""); setStep(1); }}>← Back</button>
-            </>
-          )}
-          {step === 3 && (
-            <>
-              <button className="btn btn-p" onClick={handleAttest}>
-                ✓ Complete Lease (Attest)
-              </button>
-              <button className="btn" style={{ fontSize: 11 }} onClick={onClose}>
-                Skip — Attest Later
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </>
+    </Drawer>
   );
 }

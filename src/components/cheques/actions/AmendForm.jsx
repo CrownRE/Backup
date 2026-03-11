@@ -1,15 +1,12 @@
 import { useState } from "react";
-import { useApp }   from "../../../context/AppContext";
 import { fmtTS }    from "../../../utils/format";
-import { useEscapeKey } from "../../../utils/hooks";
 import { validateAmendment } from "../../../utils/businessRules";
+import { ActionFormShell } from "../ActionFormShell";
 
 export function AmendForm({ cheque, role, currentUser, onClose, onBack, onUpdate }) {
   const [newDate, setNewDate] = useState(cheque.due);
   const [note,    setNote]    = useState("");
   const [error,   setError]   = useState("");
-
-  useEscapeKey(onBack);
 
   function handleSave() {
     const check = validateAmendment({ role, note, newDate, originalDate: cheque.due });
@@ -25,9 +22,12 @@ export function AmendForm({ cheque, role, currentUser, onClose, onBack, onUpdate
   }
 
   return (
-    <div style={{ marginTop: 14, padding: 12, background: "var(--sf2)", borderRadius: 8, border: "1px solid var(--bd)" }}>
-      <div className="sect-hd">Amendment Details</div>
-      {error && <div className="al al-r" style={{ marginBottom: 8 }}>{error}</div>}
+    <ActionFormShell
+      title="Amendment Details"
+      error={error}
+      onBack={onBack}
+      saveButton={<button className="btn btn-p" onClick={handleSave} disabled={!note.trim()}>Confirm Amendment</button>}
+    >
       <div className="form-row">
         <div className="form-lb">New Due Date</div>
         <input type="date" className="form-in" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
@@ -36,10 +36,6 @@ export function AmendForm({ cheque, role, currentUser, onClose, onBack, onUpdate
         <div className="form-lb">Reason (required)</div>
         <input className="form-in" placeholder="e.g. Tenant requested 7-day delay" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <div style={{ display: "flex", gap: 6 }}>
-        <button className="btn btn-p" onClick={handleSave} disabled={!note.trim()}>Confirm Amendment</button>
-        <button className="btn" onClick={onBack}>Cancel</button>
-      </div>
-    </div>
+    </ActionFormShell>
   );
 }

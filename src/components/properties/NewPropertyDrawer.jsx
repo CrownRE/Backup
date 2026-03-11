@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useApp }   from "../../context/AppContext";
 import { fmt }      from "../../utils/format";
 import { DEFAULT_RESERVE_PCT } from "../../utils/businessRules";
+import { Drawer }   from "../layout/Drawer";
 
 const PROP_TYPES    = ["Commercial","Residential","Industrial","Mixed-Use","Investment","Petrol Station","School","Farm"];
 const PROP_STATUSES = ["Built","Unbuilt","Developing"];
@@ -81,15 +82,14 @@ export function NewPropertyDrawer({ onClose }) {
   };
 
   return (
-    <>
-      <div className="ovl" style={{ zIndex: 55 }} onClick={onClose} />
-      <div className="drawer">
-        <div className="drw-hd">
-          <div className="drw-t">New Property</div>
-          <button className="drw-x" type="button" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-
-        <div className="drw-bd">
+    <Drawer
+      title="New Property"
+      onClose={onClose}
+      footer={<>
+        <button className="btn btn-p" onClick={handleCreate}>Create Property</button>
+        <button className="btn" onClick={onClose}>Cancel</button>
+      </>}
+    >
           {error && <div className="al al-r" style={{ marginBottom: 10 }}>{error}</div>}
 
           <div className="sect-hd">Property Details</div>
@@ -209,13 +209,6 @@ export function NewPropertyDrawer({ onClose }) {
               Total: {totalPct}%
             </span>
           </div>
-        </div>
-
-        <div className="drw-ft">
-          <button className="btn btn-p" onClick={handleCreate}>Create Property</button>
-          <button className="btn" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </>
+    </Drawer>
   );
 }

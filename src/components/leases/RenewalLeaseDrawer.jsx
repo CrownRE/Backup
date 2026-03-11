@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useApp }                               from "../../context/AppContext";
 import { fmt, fmtDate }                         from "../../utils/format";
 import { TODAY, addDays, addYears, addMonths, nextChequeNo } from "../../utils/dates";
-import { useEscapeKey } from "../../utils/hooks";
+import { Drawer }       from "../layout/Drawer";
 
 const CHEQUE_COUNTS = [1, 2, 4, 6, 12];
 
@@ -18,7 +18,6 @@ function Row({ label, children, hint }) {
 
 export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
   const { cheques, units, properties, addContract, updateContract, updateTenant, setCheques, addExpense } = useApp();
-  useEscapeKey(onClose);
 
   const [step,  setStep]  = useState(1);
   const [error, setError] = useState("");
@@ -302,15 +301,10 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <>
-      <div className="ovl" style={{ zIndex: 55 }} onClick={onClose} />
-      <div className="drawer">
-        <div className="drw-hd">
-          <div className="drw-t">Renew Lease — {tenant.name}</div>
-          <button className="drw-x" type="button" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-
-        {/* Step tabs */}
+    <Drawer
+      title={`Renew Lease — ${tenant.name}`}
+      onClose={onClose}
+      headerExtra={
         <div style={{ display: "flex", borderBottom: "1px solid var(--bd)" }}>
           {["Review", "New Terms", "Attestation"].map((label, idx) => (
             <div key={label}
@@ -326,8 +320,39 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
             </div>
           ))}
         </div>
-
-        <div className="drw-bd">
+      }
+      footer={
+        <>
+          {step === 1 && (
+            <>
+              <button className="btn btn-p" onClick={() => { setError(""); setStep(2); }}>
+                Next: New Terms →
+              </button>
+              <button className="btn" onClick={onClose}>Cancel</button>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <button className="btn btn-p" onClick={handleCreate}
+                disabled={!leaseStart || !leaseEnd || !rent || !scheduleValid}>
+                Create Renewal →
+              </button>
+              <button className="btn" onClick={() => { setError(""); setStep(1); }}>← Back</button>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <button className="btn btn-p" onClick={handleAttest}>
+                ✓ Complete Renewal (Attest)
+              </button>
+              <button className="btn" style={{ fontSize: 11 }} onClick={onClose}>
+                Skip — Attest Later
+              </button>
+            </>
+          )}
+        </>
+      }
+    >
           {error && <div className="al al-r" style={{ marginBottom: 10 }}>{error}</div>}
 
           {/* ── STEP 1: Review ─────────────────────────────────────────────── */}
@@ -475,8 +500,12 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
                     <div style={{ display: "flex", gap: 4, marginTop: 6 }}>
                       {[["included","Included in cheques"],["separate","Separate VAT cheque"]].map(([v, l]) => (
                         <button key={v} className={`btn ${vatMode === v ? "btn-p" : ""}`}
-                          style={{ fontSize: 11 }} onClick={() => setVatMode(v)}>{l}</button>
+                          style={{ fontSize: 11, opacity: v !== vatMode ? 0.45 : 1, cursor: "default" }}
+                          disabled>{l}</button>
                       ))}
+                    </div>
+                    <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 4 }}>
+                      VAT treatment locked to match original contract.
                     </div>
                   </>
                 )}
@@ -630,39 +659,6 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
               </Row>
             </>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="drw-ft">
-          {step === 1 && (
-            <>
-              <button className="btn btn-p" onClick={() => { setError(""); setStep(2); }}>
-                Next: New Terms →
-              </button>
-              <button className="btn" onClick={onClose}>Cancel</button>
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <button className="btn btn-p" onClick={handleCreate}
-                disabled={!leaseStart || !leaseEnd || !rent || !scheduleValid}>
-                Create Renewal →
-              </button>
-              <button className="btn" onClick={() => { setError(""); setStep(1); }}>← Back</button>
-            </>
-          )}
-          {step === 3 && (
-            <>
-              <button className="btn btn-p" onClick={handleAttest}>
-                ✓ Complete Renewal (Attest)
-              </button>
-              <button className="btn" style={{ fontSize: 11 }} onClick={onClose}>
-                Skip — Attest Later
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </>
+    </Drawer>
   );
 }

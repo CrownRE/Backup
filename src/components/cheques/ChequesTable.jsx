@@ -6,6 +6,7 @@ import { ChequeDrawer }  from "./ChequeDrawer";
 import { fmt }           from "../../utils/format";
 import { TODAY, MONTHS, dStr } from "../../utils/dates";
 import { isOverdue }     from "../../utils/businessRules";
+import { buildChequeHierarchy } from "../../utils/cheques";
 
 
 const ALL_STATUSES = [
@@ -533,16 +534,7 @@ export function ChequesTable({ title, filter, showViewToggle, pageId }) {
                 )}
 
                 {(() => {
-                  // Build sub-payment groups
-                  const subsByParent = {};
-                  items.forEach((c) => {
-                    if (c.replacesId) {
-                      if (!subsByParent[c.replacesId]) subsByParent[c.replacesId] = [];
-                      subsByParent[c.replacesId].push(c);
-                    }
-                  });
-                  Object.values(subsByParent).forEach((arr) => arr.sort((a, b) => a.due < b.due ? -1 : 1));
-                  const rootItems = items.filter((c) => !c.replacesId || !items.some((x) => x.id === c.replacesId));
+                  const { subsByParent, rootItems } = buildChequeHierarchy(items);
 
                   return rootItems.flatMap((c) => {
                     const overdue       = c.status === "Upcoming" && isOverdue(c.due);

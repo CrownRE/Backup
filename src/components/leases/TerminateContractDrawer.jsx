@@ -1,7 +1,7 @@
 import { useState }      from "react";
 import { useApp }        from "../../context/AppContext";
 import { TODAY }         from "../../utils/dates";
-import { useEscapeKey }  from "../../utils/hooks";
+import { Drawer }        from "../layout/Drawer";
 
 const REASONS = [
   "Tenant Vacated",
@@ -14,8 +14,6 @@ const REASONS = [
 
 export function TerminateContractDrawer({ tenant, contract, onClose }) {
   const { updateContract, setUnits } = useApp();
-  useEscapeKey(onClose);
-
   const [reason,        setReason]        = useState(REASONS[0]);
   const [effectiveDate, setEffectiveDate] = useState(TODAY);
   const [notes,         setNotes]         = useState("");
@@ -39,15 +37,26 @@ export function TerminateContractDrawer({ tenant, contract, onClose }) {
     onClose();
   };
 
-  return (
+  const footer = (
     <>
-      <div className="ovl" style={{ zIndex: 55 }} onClick={onClose} />
-      <div className="drawer" style={{ width: 460, maxWidth: "95vw" }}>
-        <div className="drw-hd">
-          <div className="drw-t">Terminate Contract — {tenant.name}</div>
-          <button className="drw-x" type="button" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-        <div className="drw-bd">
+      <button
+        className="btn"
+        style={{ background: "#DC2626", borderColor: "#DC2626", color: "#fff", fontWeight: 700 }}
+        onClick={handleTerminate}
+      >
+        Confirm Termination
+      </button>
+      <button className="btn" onClick={onClose}>Cancel</button>
+    </>
+  );
+
+  return (
+    <Drawer
+      title={`Terminate Contract — ${tenant.name}`}
+      onClose={onClose}
+      footer={footer}
+      style={{ width: 460, maxWidth: "95vw" }}
+    >
           <div style={{
             background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 8,
             padding: "10px 14px", marginBottom: 16, fontSize: 12,
@@ -93,18 +102,6 @@ export function TerminateContractDrawer({ tenant, contract, onClose }) {
           </div>
 
           {error && <div style={{ color: "#DC2626", fontSize: 12, marginTop: 8 }}>{error}</div>}
-        </div>
-        <div className="drw-ft">
-          <button
-            className="btn"
-            style={{ background: "#DC2626", borderColor: "#DC2626", color: "#fff", fontWeight: 700 }}
-            onClick={handleTerminate}
-          >
-            Confirm Termination
-          </button>
-          <button className="btn" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </>
+    </Drawer>
   );
 }

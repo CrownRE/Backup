@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useApp }              from "../../context/AppContext";
+import { Drawer }              from "../layout/Drawer";
 
 const UNIT_TYPES_BY_PROP_TYPE = {
   Residential: ["Parking Spot","Studio","1BR Apt","2BR Apt","3BR Apt","4+BR Apt","Townhouse","Villa"],
@@ -110,15 +111,16 @@ export function NewUnitDrawer({ property, onClose }) {
   };
 
   return (
-    <>
-      <div className="ovl" style={{ zIndex: 55 }} onClick={onClose} />
-      <div className="drawer">
-        <div className="drw-hd">
-          <div className="drw-t">Add Unit — {property.name}</div>
-          <button className="drw-x" type="button" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-
-        <div className="drw-bd">
+    <Drawer
+      title={`Add Unit — ${property.name}`}
+      onClose={onClose}
+      footer={<>
+        <button className="btn btn-p" onClick={handleCreate}>
+          {bulk ? "Create Units" : "Create Unit"}
+        </button>
+        <button className="btn" onClick={onClose}>Cancel</button>
+      </>}
+    >
           {error && <div className="al al-r" style={{ marginBottom: 10 }}>{error}</div>}
 
           {/* Mode toggle */}
@@ -197,15 +199,6 @@ export function NewUnitDrawer({ property, onClose }) {
           <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 6 }}>
             All new units are created as <strong>Vacant</strong>. Assign a tenant via New Lease.
           </div>
-        </div>
-
-        <div className="drw-ft">
-          <button className="btn btn-p" onClick={handleCreate}>
-            {bulk ? "Create Units" : "Create Unit"}
-          </button>
-          <button className="btn" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </>
+    </Drawer>
   );
 }

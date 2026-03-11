@@ -2,15 +2,13 @@ import { useState } from "react";
 import { useApp }   from "../../../context/AppContext";
 import { fmtTS, fmt } from "../../../utils/format";
 import { TODAY }    from "../../../utils/dates";
-import { useEscapeKey } from "../../../utils/hooks";
+import { ActionFormShell } from "../ActionFormShell";
 
 export function PartialForm({ cheque, currentUser, onClose, onBack, onUpdate }) {
   const { addCheque } = useApp();
   const [partialAmt, setPartialAmt] = useState("");
   const [balanceDue, setBalanceDue] = useState("");
   const [error,      setError]      = useState("");
-
-  useEscapeKey(onBack);
 
   function handleSave() {
     const amt = parseInt(partialAmt, 10);
@@ -50,12 +48,22 @@ export function PartialForm({ cheque, currentUser, onClose, onBack, onUpdate }) 
   const balance = !isNaN(amt) && amt > 0 && amt < cheque.amount ? cheque.amount - amt : null;
 
   return (
-    <div style={{ marginTop: 14, padding: 12, background: "var(--sf2)", borderRadius: 8, border: "1px solid var(--bd)" }}>
-      <div className="sect-hd">Partial Payment</div>
+    <ActionFormShell
+      title="Partial Payment"
+      error={error}
+      onBack={onBack}
+      saveButton={
+        <button
+          className="btn btn-p" onClick={handleSave}
+          disabled={!partialAmt || parseInt(partialAmt) <= 0 || parseInt(partialAmt) >= cheque.amount || !balanceDue}
+        >
+          ✓ Record Partial Payment
+        </button>
+      }
+    >
       <div style={{ fontSize: 11, color: "var(--tx3)", marginBottom: 8 }}>
         Total due: {fmt(cheque.amount)}. Enter the amount collected — the remaining balance will become a new Upcoming cheque.
       </div>
-      {error && <div className="al al-r" style={{ marginBottom: 8 }}>{error}</div>}
       <div className="form-row">
         <div className="form-lb">Amount Collected (AED)</div>
         <input
@@ -73,15 +81,6 @@ export function PartialForm({ cheque, currentUser, onClose, onBack, onUpdate }) 
         <div className="form-lb">Balance Due Date</div>
         <input type="date" className="form-in" min={TODAY} value={balanceDue} onChange={(e) => setBalanceDue(e.target.value)} />
       </div>
-      <div style={{ display: "flex", gap: 6 }}>
-        <button
-          className="btn btn-p" onClick={handleSave}
-          disabled={!partialAmt || parseInt(partialAmt) <= 0 || parseInt(partialAmt) >= cheque.amount || !balanceDue}
-        >
-          ✓ Record Partial Payment
-        </button>
-        <button className="btn" onClick={onBack}>Cancel</button>
-      </div>
-    </div>
+    </ActionFormShell>
   );
 }
