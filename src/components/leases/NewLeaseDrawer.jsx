@@ -3,6 +3,7 @@ import { useApp }                               from "../../context/AppContext";
 import { fmt, fmtDate }                         from "../../utils/format";
 import { addDays, addYears, addMonths, nextChequeNo } from "../../utils/dates";
 import { Drawer }       from "../layout/Drawer";
+import { VatBlock }     from "./VatBlock";
 
 const CHEQUE_COUNTS = [1, 2, 4, 6, 12];
 
@@ -624,27 +625,9 @@ export function NewLeaseDrawer({ onClose }) {
 
               {/* VAT */}
               <Row label="VAT (5%)">
-                <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 12.5, padding: "4px 0" }}>
-                  <input type="checkbox" checked={vatEnabled} onChange={(e) => setVatEnabled(e.target.checked)}
-                    style={{ width: 14, height: 14, cursor: "pointer" }} />
-                  Apply 5% VAT
-                  <span style={{ fontSize: 10, color: "var(--tx3)", marginLeft: 4 }}>(auto for Commercial / Industrial)</span>
-                </label>
-                {vatEnabled && totalRent > 0 && (
-                  <>
-                    <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 4 }}>
-                      Rent: <strong>{fmt(totalRent)}</strong>
-                      {" · "}VAT: <strong style={{ color: "#D97706" }}>{fmt(vatAmt)}</strong>
-                      {" · "}Total: <strong style={{ color: "var(--tx)" }}>{fmt(totalRent + vatAmt)}</strong>
-                    </div>
-                    <div style={{ display: "flex", gap: 4, marginTop: 6 }}>
-                      {[["included","Included in cheques"],["separate","Separate combined cheque"]].map(([v, l]) => (
-                        <button key={v} className={`btn ${vatMode === v ? "btn-p" : ""}`}
-                          style={{ fontSize: 11 }} onClick={() => setVatMode(v)}>{l}</button>
-                      ))}
-                    </div>
-                  </>
-                )}
+                <VatBlock vatEnabled={vatEnabled} setVatEnabled={setVatEnabled}
+                  totalRent={totalRent} vatAmt={vatAmt} vatMode={vatMode} setVatMode={setVatMode}
+                  showAutoHint />
               </Row>
 
               {/* Rent freeze */}

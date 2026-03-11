@@ -118,7 +118,7 @@ export function ArrearsView() {
     <>
       {/* Filter bar */}
       <div className="card" style={{ padding: "10px 14px", marginBottom: 0 }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="flex-row flex-wrap">
           <PropertyFilter properties={properties} value={arrPropFilter} onChange={setArrPropFilter} />
           <OwnerFilter owners={owners} value={arrOwnerFilter} onChange={setArrOwnerFilter} />
           <select className="form-in" style={{ minWidth: 160 }} value={arrBankFilter} onChange={(e) => setArrBankFilter(e.target.value)}>

@@ -248,6 +248,12 @@ export function renewalUrgency(daysLeft) {
   return null;
 }
 
+/** CSS color for a days-remaining value, using renewal urgency thresholds. */
+export const urgencyColor = (days) =>
+  days != null && days <= RENEWAL_THRESHOLDS.critical ? "#DC2626"
+  : days != null && days <= RENEWAL_THRESHOLDS.warning  ? "#D97706"
+  : "var(--tx)";
+
 // ─────────────────────────────────────────────────────────────────
 // RULE 12 — GRACE PERIOD
 // Overdue = due date passed with no Collected status.

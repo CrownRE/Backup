@@ -2,6 +2,7 @@ import { useState }         from "react";
 import { Badge }             from "../ui/Badge";
 import { fmt }               from "../../utils/format";
 import { TODAY, daysUntil }  from "../../utils/dates";
+import { urgencyColor }      from "../../utils/businessRules";
 import { buildChequeHierarchy } from "../../utils/cheques";
 import { Drawer }            from "../layout/Drawer";
 
@@ -66,7 +67,7 @@ export function TenantDrawer({ tenant, contract, allContracts, cheques, commsMap
               <div className="info-row"><span className="info-lb">Lease End</span>    <span className="info-vl">{contract.leaseEnd}</span></div>
               <div className="info-row">
                 <span className="info-lb">Days Left</span>
-                <span className="info-vl" style={{ color: daysLeft <= 30 ? "#DC2626" : daysLeft <= 60 ? "#D97706" : "inherit" }}>
+                <span className="info-vl" style={{ color: urgencyColor(daysLeft) }}>
                   {daysLeft}d
                 </span>
               </div>

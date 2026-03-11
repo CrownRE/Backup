@@ -3,7 +3,7 @@ import { useApp, useNav }      from "../context/AppContext";
 import { Badge }               from "../components/ui/Badge";
 import { fmt }                 from "../utils/format";
 import { daysUntil }           from "../utils/dates";
-import { renewalUrgency }      from "../utils/businessRules";
+import { renewalUrgency, urgencyColor } from "../utils/businessRules";
 import { NewLeaseDrawer }      from "../components/leases/NewLeaseDrawer";
 import { StatusButtonGroup }  from "../components/filters/StatusButtonGroup";
 import { TenantDrawer }       from "../components/tenants/TenantDrawer";
@@ -57,7 +57,7 @@ export function TenantsPage() {
 
       {/* Search + filter bar */}
       <div className="card" style={{ padding: "10px 14px" }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="flex-row flex-wrap">
           <input
             className="form-in"
             placeholder="Search tenant, unit, property…"
@@ -83,7 +83,6 @@ export function TenantsPage() {
           const c        = getActiveContract(t.id);
           const daysLeft = daysUntil(c?.leaseEnd);
           const urgency  = renewalUrgency(daysLeft);
-          const urgencyColor = urgency === "Urgent" ? "#DC2626" : urgency === "High" ? "#D97706" : "#2563EB";
 
           return (
             <div

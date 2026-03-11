@@ -326,6 +326,11 @@ tr:hover td { background: var(--sf2); cursor: pointer; }
 .chip-lb { font-size: 9px; font-weight: 700; color: var(--tx3); text-transform: uppercase; letter-spacing: .06em; }
 .chip-vl { font-size: 13px; font-weight: 800; color: var(--tx); margin-top: 1px; }
 
+/* ── FLEX UTILITIES ── */
+.flex-row     { display: flex; align-items: center; gap: 8px; }
+.flex-wrap    { flex-wrap: wrap; }
+.flex-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
 /* ── RESPONSIVE ── */
 @media (max-width: 767px) {
   .sb { display: none; }

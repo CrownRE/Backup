@@ -65,7 +65,7 @@ export function PropertiesPage() {
             </div>
 
             {/* Summary chips */}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "10px 14px", borderBottom: "1px solid var(--bd)" }}>
+            <div className="flex-row flex-wrap" style={{ padding: "10px 14px", borderBottom: "1px solid var(--bd)" }}>
               <div className="stat-chip"><span className="chip-lb">Occupancy</span><span className="chip-vl">{pct(occupied, totalUnits)}%</span></div>
               <div className="stat-chip"><span className="chip-lb">Units</span><span className="chip-vl">{occupied}/{totalUnits}</span></div>
               <div className="stat-chip"><span className="chip-lb">Vacant</span><span className="chip-vl" style={{ color: vacant > 0 ? "#DC2626" : "var(--tx)" }}>{vacant}</span></div>
@@ -75,7 +75,7 @@ export function PropertiesPage() {
             </div>
 
             {/* Owners + value */}
-            <div style={{ padding: "8px 14px", display: "flex", gap: 8, flexWrap: "wrap", borderBottom: "1px solid var(--bd)" }}>
+            <div className="flex-row flex-wrap" style={{ padding: "8px 14px", borderBottom: "1px solid var(--bd)" }}>
               {p.owners.map((o) => (
                 <span key={o.name} style={{ fontSize: 11, fontWeight: 700, color: "var(--ac)", background: "var(--acb)", padding: "2px 10px", borderRadius: 20 }}>
                   {o.name} {o.pct}%

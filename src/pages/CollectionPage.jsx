@@ -86,7 +86,7 @@ export function CollectionPage() {
 
       {/* Period selector + date range */}
       <div className="card" style={{ padding: "10px 14px", marginBottom: 0 }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="flex-row flex-wrap">
           <StatusButtonGroup options={PERIOD_MODES} value={collPeriod} onChange={switchPeriod} buttonStyle={{ textTransform: "capitalize" }} />
           <div style={{ display: "flex", gap: 6, alignItems: "center", marginLeft: "auto" }}>
             <span style={{ fontSize: 11, color: "var(--tx3)" }}>From</span>
@@ -109,7 +109,7 @@ export function CollectionPage() {
         </div>
 
         {/* Filter bar */}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+        <div className="flex-row flex-wrap" style={{ marginTop: 10 }}>
           <PropertyFilter properties={properties} value={collPropFilter} onChange={setCollPropFilter} />
           <OwnerFilter owners={owners} value={collOwnerFilter} onChange={setCollOwnerFilter} />
           <select className="form-in" style={{ minWidth: 160 }} value={collBankFilter} onChange={(e) => setCollBankFilter(e.target.value)}>

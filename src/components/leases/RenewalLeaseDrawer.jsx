@@ -3,6 +3,7 @@ import { useApp }                               from "../../context/AppContext";
 import { fmt, fmtDate }                         from "../../utils/format";
 import { TODAY, addDays, addYears, addMonths, nextChequeNo } from "../../utils/dates";
 import { Drawer }       from "../layout/Drawer";
+import { VatBlock }     from "./VatBlock";
 
 const CHEQUE_COUNTS = [1, 2, 4, 6, 12];
 
@@ -486,29 +487,9 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
               </Row>
 
               <Row label="VAT (5%)">
-                <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", fontSize: 12.5, padding: "4px 0" }}>
-                  <input type="checkbox" checked={vatEnabled} onChange={(e) => setVatEnabled(e.target.checked)}
-                    style={{ width: 14, height: 14, cursor: "pointer" }} />
-                  Apply 5% VAT
-                </label>
-                {vatEnabled && totalRent > 0 && (
-                  <>
-                    <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 4 }}>
-                      Rent: <strong>{fmt(totalRent)}</strong>
-                      {" · "}VAT: <strong style={{ color: "#D97706" }}>{fmt(vatAmt)}</strong>
-                    </div>
-                    <div style={{ display: "flex", gap: 4, marginTop: 6 }}>
-                      {[["included","Included in cheques"],["separate","Separate VAT cheque"]].map(([v, l]) => (
-                        <button key={v} className={`btn ${vatMode === v ? "btn-p" : ""}`}
-                          style={{ fontSize: 11, opacity: v !== vatMode ? 0.45 : 1, cursor: "default" }}
-                          disabled>{l}</button>
-                      ))}
-                    </div>
-                    <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 4 }}>
-                      VAT treatment locked to match original contract.
-                    </div>
-                  </>
-                )}
+                <VatBlock vatEnabled={vatEnabled} setVatEnabled={setVatEnabled}
+                  totalRent={totalRent} vatAmt={vatAmt} vatMode={vatMode} setVatMode={setVatMode}
+                  isLocked />
               </Row>
 
               <Row label="Rent Freeze Until">

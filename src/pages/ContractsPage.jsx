@@ -97,7 +97,7 @@ export function ContractsPage() {
 
       {/* Filter bar */}
       <div className="card" style={{ padding: "10px 14px" }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="flex-row flex-wrap">
           <input
             className="form-in"
             placeholder="Search tenant, unit, contract #…"
