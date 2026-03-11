@@ -1,40 +1,14 @@
-import { useApp, useNav } from "../../context/AppContext";
-import { ROLES }          from "../../constants/roles";
-import { NAV_ITEMS }      from "../../constants/navigation";
-import { TODAY }          from "../../utils/dates";
+import { useApp, useNav }    from "../../context/AppContext";
+import { ROLES }              from "../../constants/roles";
+import { NAV_ITEMS }          from "../../constants/navigation";
+import { useBadgeCounts }     from "../../hooks/useBadgeCounts";
 
 export function Sidebar() {
-  const { role, collapsed, setCollapsed, cheques, contracts, transfers, courts } = useApp();
+  const { role, collapsed, setCollapsed } = useApp();
   const { nav, setNav } = useNav();
+  const { getCount } = useBadgeCounts();
   const r     = ROLES.find((x) => x.id === role);
   const items = NAV_ITEMS[role] || [];
-
-  function getBadge(itemId) {
-    switch (itemId) {
-      case "cheques":
-      case "collections":
-        return cheques.filter((c) => c.status === "Returned").length || null;
-      case "renewals":
-      case "contracts": {
-        const count = contracts.filter((c) => {
-          if (c.status !== "Active") return false;
-          const d = Math.ceil((new Date(c.leaseEnd + "T00:00:00") - new Date(TODAY + "T00:00:00")) / 86400000);
-          return d <= 90;
-        }).length;
-        return count || null;
-      }
-      case "transfers":
-        return transfers.filter((t) => t.status === "Pending").length || null;
-      case "courts":
-        return courts.filter((c) => c.status !== "Closed" && c.status !== "Settled").length || null;
-      case "deposits":
-        return cheques.filter((c) => c.status === "Collected").length || null;
-      case "verify":
-        return cheques.filter((c) => ["Deposited", "Pending Verification"].includes(c.status)).length || null;
-      default:
-        return null;
-    }
-  }
 
   return (
     <div className={`sb ${collapsed ? "col" : ""}`}>
@@ -71,6 +45,7 @@ export function Sidebar() {
               </div>
             );
           }
+          const count = getCount(item.id);
           return (
             <div
               key={item.id}
@@ -80,7 +55,7 @@ export function Sidebar() {
             >
               <div className="ni-ic">{item.i}</div>
               <span className="ni-lb">{item.l}</span>
-              {getBadge(item.id) && <span className="ni-bd">{getBadge(item.id)}</span>}
+              {count && <span className="ni-bd">{count}</span>}
             </div>
           );
         })}

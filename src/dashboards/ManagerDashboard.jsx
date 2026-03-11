@@ -1,3 +1,4 @@
+import { useMemo }       from "react";
 import { useApp }        from "../context/AppContext";
 import { TasksWidget }   from "../components/tasks/TasksWidget";
 import { ChequesTable }  from "../components/cheques/ChequesTable";
@@ -9,9 +10,11 @@ import { COURTS }        from "../data/tasks";
 export function ManagerDashboard() {
   const { cheques, transfers, role } = useApp();
 
-  const verifyQ  = cheques.filter((c) => ["Deposited","Pending Verification"].includes(c.status));
-  const returned = cheques.filter((c) => c.status === "Returned");
-  const pending  = transfers.filter((t) => t.status === "Pending");
+  const { verifyQ, returned, pending } = useMemo(() => ({
+    verifyQ:  cheques.filter((c) => ["Deposited","Pending Verification"].includes(c.status)),
+    returned: cheques.filter((c) => c.status === "Returned"),
+    pending:  transfers.filter((t) => t.status === "Pending"),
+  }), [cheques, transfers]);
 
   return (
     <>

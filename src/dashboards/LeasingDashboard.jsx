@@ -1,3 +1,4 @@
+import { useMemo }       from "react";
 import { useApp }        from "../context/AppContext";
 import { TasksWidget }   from "../components/tasks/TasksWidget";
 import { ChequesTable }  from "../components/cheques/ChequesTable";
@@ -9,10 +10,12 @@ import { TODAY, TODAY_DISPLAY, daysUntil } from "../utils/dates";
 export function LeasingDashboard() {
   const { cheques, role, contracts } = useApp();
 
-  const toCollect = cheques.filter((c) => c.due === TODAY && c.status === "Upcoming");
-  const collected = cheques.filter((c) => c.status === "Collected");
-  const returned  = cheques.filter((c) => c.status === "Returned");
-  const renewing  = contracts.filter((c) => c.status === "Active" && (daysUntil(c.leaseEnd) ?? Infinity) <= 60);
+  const { toCollect, collected, returned, renewing } = useMemo(() => ({
+    toCollect: cheques.filter((c) => c.due === TODAY && c.status === "Upcoming"),
+    collected: cheques.filter((c) => c.status === "Collected"),
+    returned:  cheques.filter((c) => c.status === "Returned"),
+    renewing:  contracts.filter((c) => c.status === "Active" && (daysUntil(c.leaseEnd) ?? Infinity) <= 60),
+  }), [cheques, contracts]);
 
   return (
     <>

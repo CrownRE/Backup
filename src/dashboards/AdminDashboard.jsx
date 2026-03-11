@@ -1,3 +1,4 @@
+import { useMemo }         from "react";
 import { useApp }          from "../context/AppContext";
 import { TasksWidget }     from "../components/tasks/TasksWidget";
 import { ChequesTable }    from "../components/cheques/ChequesTable";
@@ -9,12 +10,14 @@ import { TODAY, TODAY_DISPLAY } from "../utils/dates";
 export function AdminDashboard() {
   const { cheques, transfers, role, properties, units } = useApp();
 
-  const tv  = properties.reduce((s, p) => s + p.value, 0);
-  const tu  = units.length;
-  const to  = units.filter((u) => u.status === "Occupied").length;
-  const ov  = cheques.filter((c) => c.status === "Returned");
-  const dw  = cheques.filter((c) => c.due === TODAY);
-  const pnd = transfers.filter((t) => t.status === "Pending");
+  const { tv, tu, to, ov, dw, pnd } = useMemo(() => ({
+    tv:  properties.reduce((s, p) => s + p.value, 0),
+    tu:  units.length,
+    to:  units.filter((u) => u.status === "Occupied").length,
+    ov:  cheques.filter((c) => c.status === "Returned"),
+    dw:  cheques.filter((c) => c.due === TODAY),
+    pnd: transfers.filter((t) => t.status === "Pending"),
+  }), [properties, units, cheques, transfers]);
 
   return (
     <>

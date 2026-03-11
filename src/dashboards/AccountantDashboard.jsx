@@ -1,3 +1,4 @@
+import { useMemo }      from "react";
 import { useApp }       from "../context/AppContext";
 import { TasksWidget }  from "../components/tasks/TasksWidget";
 import { ChequesTable } from "../components/cheques/ChequesTable";
@@ -8,10 +9,20 @@ import { TODAY }        from "../utils/dates";
 export function AccountantDashboard() {
   const { cheques, role, updateCheque } = useApp();
 
-  const collected = cheques.filter((c) => c.status === "Collected");
-  const pending   = cheques.filter((c) => c.status === "Pending Verification");
-  const cleared   = cheques.filter((c) => c.status === "Cleared");
-  const returned  = cheques.filter((c) => c.status === "Returned");
+  const { collected, pending, cleared, returned, byBank } = useMemo(() => {
+    const collected = cheques.filter((c) => c.status === "Collected");
+    const pending   = cheques.filter((c) => c.status === "Pending Verification");
+    const cleared   = cheques.filter((c) => c.status === "Cleared");
+    const returned  = cheques.filter((c) => c.status === "Returned");
+
+    const byBank = {};
+    collected.forEach((c) => {
+      if (!byBank[c.bank]) byBank[c.bank] = { cs: [], total: 0 };
+      byBank[c.bank].cs.push(c);
+      byBank[c.bank].total += c.amount;
+    });
+    return { collected, pending, cleared, returned, byBank };
+  }, [cheques]);
 
   const handleMarkAllDeposited = (bankCheques) => {
     bankCheques.forEach((c) => updateCheque({
@@ -20,14 +31,6 @@ export function AccountantDashboard() {
       history: [...c.history, `Deposited — ${fmtTS()}`],
     }));
   };
-
-  // Group collected by bank for bank-run view
-  const byBank = {};
-  collected.forEach((c) => {
-    if (!byBank[c.bank]) byBank[c.bank] = { cs: [], total: 0 };
-    byBank[c.bank].cs.push(c);
-    byBank[c.bank].total += c.amount;
-  });
 
   return (
     <>

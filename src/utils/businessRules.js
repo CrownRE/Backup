@@ -304,3 +304,19 @@ export const PERMISSIONS = {
 export function can(role, permission) {
   return PERMISSIONS[role]?.[permission] ?? false;
 }
+
+// ─────────────────────────────────────────────────────────────────
+// RULE 14 — VAT MODE LOCK
+// vatMode (included / separate) cannot be changed once cheques exist
+// for a contract, because changing it would invalidate the payment
+// schedule already issued to the tenant.
+// ─────────────────────────────────────────────────────────────────
+export function canChangeVatMode(contract, cheques) {
+  const active = cheques.filter(
+    (c) => c.unit === contract.unit && c.tenant === contract.tenant
+  );
+  if (active.length > 0) {
+    return { ok: false, reason: "VAT mode cannot be changed after cheques have been issued for this contract." };
+  }
+  return { ok: true };
+}

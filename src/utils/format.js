@@ -21,3 +21,9 @@ export const fmtDate = (d) =>
  */
 export const fmtTS = () =>
   new Date().toLocaleString("en-AE", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** Text color for a collection percentage (null = unknown, <70 = red, <90 = amber, ≥90 = green) */
+export const pctColor = (p) => p == null ? "var(--tx3)" : p >= 90 ? "#15803D" : p >= 70 ? "#B45309" : "#DC2626";
+
+/** Background color for a collection percentage badge */
+export const pctBg    = (p) => p == null ? "transparent" : p >= 90 ? "#D1FAE5" : p >= 70 ? "#FEF3C7" : "#FEE2E2";

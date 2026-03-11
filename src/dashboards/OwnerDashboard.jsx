@@ -1,4 +1,4 @@
-import { useState }           from "react";
+import { useState, useMemo }  from "react";
 import { useApp }             from "../context/AppContext";
 import { useNav }             from "../context/AppContext";
 import { TasksWidget }        from "../components/tasks/TasksWidget";
@@ -16,35 +16,36 @@ export function OwnerDashboard() {
   const currentRoleData = ROLES.find((r) => r.id === role);
   const OWNER_NAME      = ownerName || currentRoleData?.user || "";
 
-  const myProps = filterPropertiesForOwner(properties, OWNER_NAME);
-  const myT     = transfers.filter((t) => t.from === OWNER_NAME);
-  const pending = myT.filter((t) => t.status === "Pending");
-  const myVal   = myProps.reduce((s, p) => s + p.value * (getOwnerStake(p, OWNER_NAME) / 100), 0);
+  const { myProps, myT, pending, myVal, clearedIncome, pendingClearance, awaitingConfirmation } = useMemo(() => {
+    const myProps    = filterPropertiesForOwner(properties, OWNER_NAME);
+    const propNames  = new Set(myProps.map((p) => p.name));
+    const myT        = transfers.filter((t) => t.from === OWNER_NAME);
+    const pending    = myT.filter((t) => t.status === "Pending");
+    const myVal      = myProps.reduce((s, p) => s + p.value * (getOwnerStake(p, OWNER_NAME) / 100), 0);
+    const myCheques  = cheques.filter((c) => propNames.has(c.prop));
 
-  // ── Income from cheque data (ownership-weighted) ──────────────────────
-  const propNames = myProps.map((p) => p.name);
-  const myCheques = cheques.filter((c) => propNames.includes(c.prop));
+    const clearedIncome = myCheques
+      .filter((c) => c.status === "Cleared")
+      .reduce((s, c) => {
+        const prop  = myProps.find((p) => p.name === c.prop);
+        const stake = prop ? getOwnerStake(prop, OWNER_NAME) / 100 : 0;
+        return s + c.amount * stake;
+      }, 0);
 
-  const clearedIncome = myCheques
-    .filter((c) => c.status === "Cleared")
-    .reduce((s, c) => {
-      const prop  = myProps.find((p) => p.name === c.prop);
-      const stake = prop ? getOwnerStake(prop, OWNER_NAME) / 100 : 0;
-      return s + c.amount * stake;
-    }, 0);
+    const pendingClearance = myCheques
+      .filter((c) => ["Deposited", "Pending Verification"].includes(c.status))
+      .reduce((s, c) => {
+        const prop  = myProps.find((p) => p.name === c.prop);
+        const stake = prop ? getOwnerStake(prop, OWNER_NAME) / 100 : 0;
+        return s + c.amount * stake;
+      }, 0);
 
-  const pendingClearance = myCheques
-    .filter((c) => ["Deposited", "Pending Verification"].includes(c.status))
-    .reduce((s, c) => {
-      const prop  = myProps.find((p) => p.name === c.prop);
-      const stake = prop ? getOwnerStake(prop, OWNER_NAME) / 100 : 0;
-      return s + c.amount * stake;
-    }, 0);
+    const awaitingConfirmation = cheques.filter(
+      (c) => c.status === "Verified" && propNames.has(c.prop)
+    );
 
-  // ── Payments awaiting owner confirmation ──────────────────────────────
-  const awaitingConfirmation = cheques.filter(
-    (c) => c.status === "Verified" && myProps.some((p) => p.name === c.prop)
-  );
+    return { myProps, myT, pending, myVal, clearedIncome, pendingClearance, awaitingConfirmation };
+  }, [properties, transfers, cheques, OWNER_NAME]);
 
   // ── Dispute state (per cheque id) ─────────────────────────────────────
   const [disputeNotes, setDisputeNotes] = useState({});
