@@ -1,30 +1,11 @@
 import { useState } from "react";
 import { useApp }   from "../../context/AppContext";
-import { fmt }      from "../../utils/format";
-import { TODAY }    from "../../utils/dates";
-import { ChequeDrawer } from "../../components/cheques/ChequeDrawer";
-
-function rollingMonths() {
-  const now = new Date();
-  return Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
-    const key   = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const label = d.toLocaleString("en-GB", { month: "short", year: "numeric" });
-    const isFuture = d.getFullYear() > now.getFullYear() ||
-      (d.getFullYear() === now.getFullYear() && d.getMonth() > now.getMonth());
-    return { key, label, isFuture };
-  });
-}
-
-function computePaymentInfo(targetId, allCheques) {
-  const c = allCheques.find((x) => x.id === targetId);
-  if (!c) return null;
-  const group = allCheques
-    .filter((x) => x.unit === c.unit && x.tenant === c.tenant && !x.replacesId)
-    .sort((a, b) => (a.due < b.due ? -1 : 1));
-  const idx = group.findIndex((x) => x.id === targetId) + 1;
-  return idx > 0 ? { idx, total: group.length } : null;
-}
+import { fmt, pctColor, pctBg } from "../../utils/format";
+import { TODAY, rollingMonths } from "../../utils/dates";
+import { computePaymentInfo }  from "../../utils/cheques";
+import { ChequeDrawer }    from "../../components/cheques/ChequeDrawer";
+import { PropertyFilter } from "../../components/filters/PropertyFilter";
+import { OwnerFilter }    from "../../components/filters/OwnerFilter";
 
 function WriteOffDrawer({ cheque, role, onClose }) {
   const { updateCheque } = useApp();
@@ -133,22 +114,13 @@ export function ArrearsView() {
     .filter((c) => (c.writtenOffAt || "").startsWith(TODAY.slice(0, 4)))
     .reduce((s, c) => s + (c.writtenOffAmount || 0), 0);
 
-  const pctColor = (p) => p == null ? "var(--tx3)" : p >= 90 ? "#15803D" : p >= 70 ? "#B45309" : "#DC2626";
-  const pctBg    = (p) => p == null ? "transparent" : p >= 90 ? "#D1FAE5" : p >= 70 ? "#FEF3C7" : "#FEE2E2";
-
   return (
     <>
       {/* Filter bar */}
       <div className="card" style={{ padding: "10px 14px", marginBottom: 0 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <select className="form-in" style={{ minWidth: 160 }} value={arrPropFilter} onChange={(e) => setArrPropFilter(e.target.value)}>
-            <option value="All">All Properties</option>
-            {properties.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
-          </select>
-          <select className="form-in" style={{ minWidth: 140 }} value={arrOwnerFilter} onChange={(e) => setArrOwnerFilter(e.target.value)}>
-            <option value="All">All Owners</option>
-            {owners.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}
-          </select>
+          <PropertyFilter properties={properties} value={arrPropFilter} onChange={setArrPropFilter} />
+          <OwnerFilter owners={owners} value={arrOwnerFilter} onChange={setArrOwnerFilter} />
           <select className="form-in" style={{ minWidth: 160 }} value={arrBankFilter} onChange={(e) => setArrBankFilter(e.target.value)}>
             <option value="All">All Banks</option>
             {rentBanks.map((b) => <option key={b} value={b}>{b}</option>)}

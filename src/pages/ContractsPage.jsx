@@ -9,6 +9,8 @@ import { TerminateContractDrawer }     from "../components/leases/TerminateContr
 import { AmendContractDrawer }         from "../components/leases/AmendContractDrawer";
 import { RenewalsTable }               from "../components/renewals/RenewalsTable";
 import { NoticesArchive }              from "../components/renewals/NoticesArchive";
+import { PropertyFilter }             from "../components/filters/PropertyFilter";
+import { StatusButtonGroup }          from "../components/filters/StatusButtonGroup";
 
 export function ContractsPage() {
   const { contracts, tenants, properties, role } = useApp();
@@ -103,23 +105,8 @@ export function ContractsPage() {
             onChange={(e) => setSearch(e.target.value)}
             style={{ flex: 1, minWidth: 180 }}
           />
-          <select className="form-in" style={{ width: "auto" }}
-            value={propFilter} onChange={(e) => setPropFilter(e.target.value)}>
-            <option value="All">All Properties</option>
-            {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <div style={{ display: "flex", gap: 4 }}>
-            {STATUS_OPTS.map((s) => (
-              <button
-                key={s}
-                className={`btn ${statusFilter === s ? "btn-p" : ""}`}
-                style={{ fontSize: 11, padding: "4px 10px" }}
-                onClick={() => setStatusFilter(s)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          <PropertyFilter properties={properties} value={propFilter} onChange={setPropFilter} valueKey="id" style={{ width: "auto" }} />
+          <StatusButtonGroup options={STATUS_OPTS} value={statusFilter} onChange={setStatusFilter} />
         </div>
       </div>
 

@@ -1,66 +1,12 @@
 import { useState } from "react";
 import { useApp }   from "../context/AppContext";
-import { fmt }      from "../utils/format";
-import { TODAY, addDays, addMonths, dStr } from "../utils/dates";
-import { ChequeDrawer } from "../components/cheques/ChequeDrawer";
-
-function computePaymentInfo(targetId, allCheques) {
-  const c = allCheques.find((x) => x.id === targetId);
-  if (!c) return null;
-  const group = allCheques
-    .filter((x) => x.unit === c.unit && x.tenant === c.tenant && !x.replacesId)
-    .sort((a, b) => (a.due < b.due ? -1 : 1));
-  const idx = group.findIndex((x) => x.id === targetId) + 1;
-  return idx > 0 ? { idx, total: group.length } : null;
-}
-
-function dailyPeriods(start, end) {
-  const rows = [], cur = new Date(start + "T00:00:00"), fin = new Date(end + "T00:00:00");
-  while (cur <= fin) {
-    const key = dStr(cur);
-    rows.push({ key, label: cur.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), start: key, end: key });
-    cur.setDate(cur.getDate() + 1);
-  }
-  return rows;
-}
-
-function weeklyPeriods(start, end) {
-  const rows = [], fin = new Date(end + "T00:00:00");
-  const cur = new Date(start + "T00:00:00");
-  cur.setDate(cur.getDate() - (cur.getDay() + 6) % 7);
-  while (cur <= fin) {
-    const wStart = dStr(cur);
-    const wEndD  = new Date(cur); wEndD.setDate(cur.getDate() + 6);
-    const wEnd   = dStr(wEndD);
-    const label  = `${cur.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – ${wEndD.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`;
-    rows.push({ key: wStart, label, start: wStart, end: wEnd });
-    cur.setDate(cur.getDate() + 7);
-  }
-  return rows;
-}
-
-function monthlyPeriods(start, end) {
-  const rows = [], fin = new Date(end + "T00:00:00");
-  const cur = new Date(start.slice(0, 7) + "-01T00:00:00");
-  while (cur <= fin) {
-    const key    = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}`;
-    const mStart = dStr(cur);
-    const lastDay = new Date(cur.getFullYear(), cur.getMonth() + 1, 0);
-    const mEnd   = dStr(lastDay);
-    const label  = cur.toLocaleString("en-GB", { month: "short", year: "numeric" });
-    rows.push({ key, label, start: mStart, end: mEnd });
-    cur.setMonth(cur.getMonth() + 1);
-  }
-  return rows;
-}
-
-function yearlyPeriods(start, end) {
-  const sy = parseInt(start), ey = parseInt(end);
-  return Array.from({ length: ey - sy + 1 }, (_, i) => {
-    const y = sy + i;
-    return { key: String(y), label: String(y), start: `${y}-01-01`, end: `${y}-12-31` };
-  });
-}
+import { fmt, pctColor, pctBg } from "../utils/format";
+import { TODAY, addDays, addMonths, dailyPeriods, weeklyPeriods, monthlyPeriods, yearlyPeriods } from "../utils/dates";
+import { computePaymentInfo } from "../utils/cheques";
+import { ChequeDrawer }     from "../components/cheques/ChequeDrawer";
+import { PropertyFilter }  from "../components/filters/PropertyFilter";
+import { OwnerFilter }     from "../components/filters/OwnerFilter";
+import { StatusButtonGroup } from "../components/filters/StatusButtonGroup";
 
 const PERIOD_DEFAULTS = {
   daily:   () => ({ s: addDays(TODAY, -29),                             e: TODAY }),
@@ -121,9 +67,6 @@ export function CollectionPage() {
   const grandCollected = collRows.reduce((s, r) => s + r.collected, 0);
   const grandPct       = grandTarget > 0 ? Math.round((grandCollected / grandTarget) * 100) : null;
 
-  const pctColor = (p) => p == null ? "var(--tx3)" : p >= 90 ? "#15803D" : p >= 70 ? "#B45309" : "#DC2626";
-  const pctBg    = (p) => p == null ? "transparent" : p >= 90 ? "#D1FAE5" : p >= 70 ? "#FEF3C7" : "#FEE2E2";
-
   const switchPeriod = (mode) => {
     setCollPeriod(mode);
     if (mode !== "custom" && PERIOD_DEFAULTS[mode]) {
@@ -144,18 +87,7 @@ export function CollectionPage() {
       {/* Period selector + date range */}
       <div className="card" style={{ padding: "10px 14px", marginBottom: 0 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <div style={{ display: "flex", gap: 4 }}>
-            {PERIOD_MODES.map((m) => (
-              <button
-                key={m}
-                className={`btn ${collPeriod === m ? "btn-p" : ""}`}
-                style={{ fontSize: 11, padding: "4px 10px", textTransform: "capitalize" }}
-                onClick={() => switchPeriod(m)}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
+          <StatusButtonGroup options={PERIOD_MODES} value={collPeriod} onChange={switchPeriod} buttonStyle={{ textTransform: "capitalize" }} />
           <div style={{ display: "flex", gap: 6, alignItems: "center", marginLeft: "auto" }}>
             <span style={{ fontSize: 11, color: "var(--tx3)" }}>From</span>
             <input
@@ -178,14 +110,8 @@ export function CollectionPage() {
 
         {/* Filter bar */}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
-          <select className="form-in" style={{ minWidth: 160 }} value={collPropFilter} onChange={(e) => setCollPropFilter(e.target.value)}>
-            <option value="All">All Properties</option>
-            {properties.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
-          </select>
-          <select className="form-in" style={{ minWidth: 140 }} value={collOwnerFilter} onChange={(e) => setCollOwnerFilter(e.target.value)}>
-            <option value="All">All Owners</option>
-            {owners.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}
-          </select>
+          <PropertyFilter properties={properties} value={collPropFilter} onChange={setCollPropFilter} />
+          <OwnerFilter owners={owners} value={collOwnerFilter} onChange={setCollOwnerFilter} />
           <select className="form-in" style={{ minWidth: 160 }} value={collBankFilter} onChange={(e) => setCollBankFilter(e.target.value)}>
             <option value="All">All Banks</option>
             {rentBanks.map((b) => <option key={b} value={b}>{b}</option>)}

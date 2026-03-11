@@ -83,3 +83,66 @@ export const MONTH_START = _fmt(new Date(_now.getFullYear(), _now.getMonth(), 1)
 
 /** Last day of current month as "YYYY-MM-DD" */
 export const MONTH_END = _fmt(new Date(_now.getFullYear(), _now.getMonth() + 1, 0));
+
+// ─── Period helpers (used by CollectionPage) ──────────────────────────────────
+
+export function dailyPeriods(start, end) {
+  const rows = [], cur = new Date(start + "T00:00:00"), fin = new Date(end + "T00:00:00");
+  while (cur <= fin) {
+    const key = dStr(cur);
+    rows.push({ key, label: cur.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), start: key, end: key });
+    cur.setDate(cur.getDate() + 1);
+  }
+  return rows;
+}
+
+export function weeklyPeriods(start, end) {
+  const rows = [], fin = new Date(end + "T00:00:00");
+  const cur = new Date(start + "T00:00:00");
+  cur.setDate(cur.getDate() - (cur.getDay() + 6) % 7);
+  while (cur <= fin) {
+    const wStart = dStr(cur);
+    const wEndD  = new Date(cur); wEndD.setDate(cur.getDate() + 6);
+    const wEnd   = dStr(wEndD);
+    const label  = `${cur.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – ${wEndD.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`;
+    rows.push({ key: wStart, label, start: wStart, end: wEnd });
+    cur.setDate(cur.getDate() + 7);
+  }
+  return rows;
+}
+
+export function monthlyPeriods(start, end) {
+  const rows = [], fin = new Date(end + "T00:00:00");
+  const cur = new Date(start.slice(0, 7) + "-01T00:00:00");
+  while (cur <= fin) {
+    const key    = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}`;
+    const mStart = dStr(cur);
+    const lastDay = new Date(cur.getFullYear(), cur.getMonth() + 1, 0);
+    const mEnd   = dStr(lastDay);
+    const label  = cur.toLocaleString("en-GB", { month: "short", year: "numeric" });
+    rows.push({ key, label, start: mStart, end: mEnd });
+    cur.setMonth(cur.getMonth() + 1);
+  }
+  return rows;
+}
+
+export function yearlyPeriods(start, end) {
+  const sy = parseInt(start), ey = parseInt(end);
+  return Array.from({ length: ey - sy + 1 }, (_, i) => {
+    const y = sy + i;
+    return { key: String(y), label: String(y), start: `${y}-01-01`, end: `${y}-12-31` };
+  });
+}
+
+/** Rolling 12-month list centred around today (5 past + current + 6 future months) */
+export function rollingMonths() {
+  const now = new Date();
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+    const key   = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const label = d.toLocaleString("en-GB", { month: "short", year: "numeric" });
+    const isFuture = d.getFullYear() > now.getFullYear() ||
+      (d.getFullYear() === now.getFullYear() && d.getMonth() > now.getMonth());
+    return { key, label, isFuture };
+  });
+}
