@@ -24,6 +24,8 @@ export const STATUS_LIGHT = {
   "Replacement Chq":      { bg: "#FFF7ED", c: "#C2410C" },
   "Terminated":           { bg: "#FDF4FF", c: "#7E22CE" },
   "Expired":              { bg: "#F9FAFB", c: "#6B7280" },
+  "Withdrawn":            { bg: "#F9FAFB", c: "#6B7280" },
+  "Revised":              { bg: "#EFF6FF", c: "#2563EB" },
 };
 
 export const STATUS_DARK = {
@@ -52,6 +54,8 @@ export const STATUS_DARK = {
   "Replacement Chq":      { bg: "#431407", c: "#FB923C" },
   "Terminated":           { bg: "#2e1552", c: "#D8B4FE" },
   "Expired":              { bg: "#1f2937", c: "#9CA3AF" },
+  "Withdrawn":            { bg: "#1f2937", c: "#9CA3AF" },
+  "Revised":              { bg: "#1a2f4a", c: "#93C5FD" },
 };
 
 export function getStatusColor(status, dark) {

@@ -34,6 +34,7 @@ export function AmendContractDrawer({ tenant, contract, onClose }) {
     updateContract({
       ...contract,
       rent: rentChanged ? proposed : contract.rent,
+      previousRent: rentChanged ? contract.rent : contract.previousRent,
       history: [...(contract.history || []), histParts.join(" — ")],
     });
 

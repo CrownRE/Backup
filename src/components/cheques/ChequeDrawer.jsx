@@ -98,7 +98,7 @@ function buildBounceTasks(cheque, note, bounceCount) {
 }
 
 export function ChequeDrawer({ cheque, role, paymentInfo, onClose, onUpdate }) {
-  const { addCheque, tenants, properties, contracts, cheques } = useApp();
+  const { addCheque, tenants, properties, contracts, cheques, revertCheque } = useApp();
   useEscapeKey(onClose);
   const [drawerTab, setDrawerTab] = useState("cheque"); // "cheque" | "contract"
   const [mode,     setMode]    = useState(null); // null|"amend"|"cash"|"substitute"|"return"|"replacement"|"give_notice"|"partial"
@@ -107,6 +107,8 @@ export function ChequeDrawer({ cheque, role, paymentInfo, onClose, onUpdate }) {
   const [error,       setError]       = useState("");
   const [copied,      setCopied]      = useState(""); // "WhatsApp" | "Email" | ""
   const [applyPenalty, setApplyPenalty] = useState(true);
+  const [revertMode,  setRevertMode]  = useState(false);
+  const [revertNote,  setRevertNote]  = useState("");
 
   const conflict = hasConflict(cheque, role);
   const currentUser = ROLES.find((r) => r.id === role)?.user || role;
@@ -147,6 +149,8 @@ export function ChequeDrawer({ cheque, role, paymentInfo, onClose, onUpdate }) {
   const canWaive        = canWaivePenalty(cheque, role).ok;
   const canMarkNotified = role !== "owner" && cheque.status === "Returned";
   const canPartialPay   = can(role, "canAmend") && cheque.status === "Returned";
+  const canRevert       = role === "admin" && ["Cleared", "Cash Paid"].includes(cheque.status);
+  const revertTarget    = cheque.status === "Cleared" ? "Verified" : "Collected";
 
   // ── Action handler ────────────────────────────────────────────
   const doAction = (action) => {
@@ -466,6 +470,34 @@ export function ChequeDrawer({ cheque, role, paymentInfo, onClose, onUpdate }) {
               onClose={onClose} onBack={() => setMode(null)} onUpdate={onUpdate} />
           )}
 
+          {/* Admin revert confirmation panel */}
+          {revertMode && (
+            <div style={{ marginTop: 14, padding: 12, background: "#FEF2F2", borderRadius: 8, border: "1px solid #FECACA" }}>
+              <div className="sect-hd" style={{ color: "#991B1B" }}>Revert: {cheque.status} → {revertTarget}</div>
+              <div style={{ fontSize: 11, color: "#DC2626", marginBottom: 10 }}>
+                This bypasses the normal status flow. Use only to correct errors.
+              </div>
+              <div className="form-row">
+                <div className="form-lb">Reason (optional)</div>
+                <input
+                  className="form-in"
+                  placeholder="e.g. Cleared in wrong month"
+                  value={revertNote}
+                  onChange={(e) => setRevertNote(e.target.value)}
+                />
+              </div>
+              <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                <button
+                  className="btn btn-d"
+                  onClick={() => { revertCheque(cheque.id, revertTarget, revertNote); onClose(); }}
+                >
+                  Confirm Revert
+                </button>
+                <button className="btn" onClick={() => { setRevertMode(false); setRevertNote(""); }}>Cancel</button>
+              </div>
+            </div>
+          )}
+
           {/* History */}
           {cheque.history.length > 0 && (
             <div style={{ marginTop: 16 }}>
@@ -582,6 +614,15 @@ export function ChequeDrawer({ cheque, role, paymentInfo, onClose, onUpdate }) {
               {canPartialPay && mode !== "partial"  && <button className="btn btn-a" onClick={() => setMode("partial")}>Partial Payment</button>}
               {canWaive    && <button className="btn btn-a" onClick={() => doAction("waive")}>Waive Penalty</button>}
             </>
+          )}
+          {canRevert && !revertMode && (
+            <button
+              className="btn"
+              style={{ fontSize: 11, color: "#DC2626", borderColor: "#FECACA" }}
+              onClick={() => { setRevertMode(true); setRevertNote(""); }}
+            >
+              ↩ Revert to {revertTarget}
+            </button>
           )}
         </div>}
       </div>

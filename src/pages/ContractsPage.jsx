@@ -8,6 +8,7 @@ import { RenewalLeaseDrawer }          from "../components/leases/RenewalLeaseDr
 import { TerminateContractDrawer }     from "../components/leases/TerminateContractDrawer";
 import { ReactivateContractDrawer }   from "../components/leases/ReactivateContractDrawer";
 import { AmendContractDrawer }         from "../components/leases/AmendContractDrawer";
+import { RevertAmendmentDrawer }      from "../components/leases/RevertAmendmentDrawer";
 import { RenewalsTable }               from "../components/renewals/RenewalsTable";
 import { NoticesArchive }              from "../components/renewals/NoticesArchive";
 import { PropertyFilter }             from "../components/filters/PropertyFilter";
@@ -25,7 +26,8 @@ export function ContractsPage() {
   const [renewalFor,   setRenewalFor]  = useState(null);
   const [terminateFor,  setTerminateFor]  = useState(null);
   const [reactivateFor, setReactivateFor] = useState(null);
-  const [amendFor,     setAmendFor]    = useState(null);
+  const [amendFor,       setAmendFor]       = useState(null);
+  const [revertAmendFor, setRevertAmendFor] = useState(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 150);
@@ -210,6 +212,15 @@ export function ContractsPage() {
                               Amend
                             </button>
                           )}
+                          {c.status === "Active" && c.previousRent && canTerminate && (
+                            <button
+                              className="btn"
+                              style={{ fontSize: 10, padding: "3px 8px", color: "#2563EB", borderColor: "#BFDBFE" }}
+                              onClick={() => setRevertAmendFor(c)}
+                            >
+                              Revert Amend
+                            </button>
+                          )}
                           {["Active", "Pending"].includes(c.status) && canTerminate && t && (
                             <button
                               className="btn"
@@ -274,6 +285,12 @@ export function ContractsPage() {
           tenant={amendFor.tenant}
           contract={amendFor.contract}
           onClose={() => setAmendFor(null)}
+        />
+      )}
+      {revertAmendFor && (
+        <RevertAmendmentDrawer
+          contract={revertAmendFor}
+          onClose={() => setRevertAmendFor(null)}
         />
       )}
     </>

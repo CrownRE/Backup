@@ -6,8 +6,10 @@ import { fmtTS }     from "../utils/format";
 import { useApp }    from "../context/AppContext";
 
 export function CourtsPage() {
-  const { role, courts, updateCourt, addTask } = useApp();
-  const [extending, setExtending] = useState({}); // { [id]: days string }
+  const { role, courts, updateCourt, addTask, dynamicTasks, dismissTask } = useApp();
+  const [extending,     setExtending]     = useState({}); // { [id]: days string }
+  const [withdrawFor,   setWithdrawFor]   = useState(null);
+  const [withdrawReason, setWithdrawReason] = useState("");
 
   if (!["admin", "manager"].includes(role)) {
     return (
@@ -35,6 +37,20 @@ export function CourtsPage() {
       targetRole: "admin",
       done:       false,
     });
+  };
+
+  const handleWithdraw = (c, reason) => {
+    updateCourt({
+      ...c,
+      status:        "Withdrawn",
+      withdrawnDate: TODAY,
+      notes:         `Withdrawn on ${TODAY}${reason.trim() ? `: ${reason.trim()}` : "."}`,
+    });
+    dynamicTasks
+      .filter((t) => t.key === `court_filed_${c.id}` && !t.done)
+      .forEach((t) => dismissTask(t.id));
+    setWithdrawFor(null);
+    setWithdrawReason("");
   };
 
   const handleExtend = (c) => {
@@ -131,9 +147,52 @@ export function CourtsPage() {
               )}
 
               {isFiled && (
-                <div style={{ fontSize: 11, color: "#065F46", fontWeight: 600 }}>
-                  Filed with RDSC on {c.filedDate} — awaiting hearing date.
-                </div>
+                <>
+                  <div style={{ fontSize: 11, color: "#065F46", fontWeight: 600, marginBottom: 8 }}>
+                    Filed with RDSC on {c.filedDate} — awaiting hearing date.
+                  </div>
+                  {canAct && (
+                    withdrawFor?.id === c.id ? (
+                      <div style={{ background: "var(--sf2)", border: "1px solid var(--bd)", borderRadius: 8, padding: 10 }}>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase", marginBottom: 6 }}>
+                          Withdrawal Reason
+                        </div>
+                        <textarea
+                          className="form-in"
+                          rows={2}
+                          placeholder="Reason for withdrawing this case…"
+                          value={withdrawReason}
+                          onChange={(e) => setWithdrawReason(e.target.value)}
+                          style={{ marginBottom: 8 }}
+                        />
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button
+                            className="btn btn-p"
+                            style={{ fontSize: 11, background: "#DC2626", borderColor: "#DC2626" }}
+                            onClick={() => handleWithdraw(c, withdrawReason)}
+                          >
+                            Confirm Withdrawal
+                          </button>
+                          <button
+                            className="btn"
+                            style={{ fontSize: 11 }}
+                            onClick={() => { setWithdrawFor(null); setWithdrawReason(""); }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        className="btn"
+                        style={{ fontSize: 11, color: "#6B7280", borderColor: "#D1D5DB" }}
+                        onClick={() => { setWithdrawFor(c); setWithdrawReason(""); }}
+                      >
+                        Withdraw Case
+                      </button>
+                    )
+                  )}
+                </>
               )}
             </div>
           </div>

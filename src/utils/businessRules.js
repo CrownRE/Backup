@@ -344,3 +344,14 @@ export function canReactivateContract(contract, contracts, units) {
     return { ok: false, reason: `Unit has an active contract (${conflict.contractNo || conflict.tenant}).` };
   return { ok: true };
 }
+
+// ─────────────────────────────────────────────────────────────────
+// RULE 16 — AMENDMENT REVERT GUARD
+// Only one level of revert is available (stores the most recent
+// previous rent). Requires previousRent to be set on the contract.
+// ─────────────────────────────────────────────────────────────────
+export function canRevertAmendment(contract) {
+  if (!contract.previousRent)
+    return { ok: false, reason: "No previous rent recorded. Amend the contract first." };
+  return { ok: true };
+}

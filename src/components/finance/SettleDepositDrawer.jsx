@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useApp }              from "../../context/AppContext";
 import { fmt }                 from "../../utils/format";
+import { TODAY }               from "../../utils/dates";
 
 const DEDUCTION_CATEGORIES = [
   "Property Damage",
@@ -41,14 +42,22 @@ function buildStatement(tenant, contract, deductions, totalDeductions, refundAmo
   return lines.join("\n");
 }
 
-export function SettleDepositDrawer({ tenant, contract, unit, onClose }) {
+export function SettleDepositDrawer({ tenant, contract, unit, onClose, isRevision }) {
   const { updateContract } = useApp();
 
-  const [deductions,       setDeductions]       = useState([{ reason: "", amount: "" }]);
+  const initDeductions = isRevision && contract.depositDeductions?.length
+    ? contract.depositDeductions.map((d) => ({
+        category: DEDUCTION_CATEGORIES.includes(d.reason) ? d.reason : "Other",
+        reason:   DEDUCTION_CATEGORIES.includes(d.reason) ? "" : (d.reason || ""),
+        amount:   String(d.amount || ""),
+      }))
+    : [{ reason: "", amount: "" }];
+
+  const [deductions,       setDeductions]       = useState(initDeductions);
   const [statement,        setStatement]        = useState("");
   const [manualEdit,       setManualEdit]       = useState(false);
   const [error,            setError]            = useState("");
-  const [inspectionNotes,  setInspectionNotes]  = useState("");
+  const [inspectionNotes,  setInspectionNotes]  = useState(isRevision ? (contract.inspectionNotes || "") : "");
 
   const totalDeductions = deductions.reduce((s, d) => s + (parseFloat(d.amount) || 0), 0);
   const refundAmount    = (contract.securityDeposit || 0) - totalDeductions;
@@ -68,15 +77,23 @@ export function SettleDepositDrawer({ tenant, contract, unit, onClose }) {
     if (refundAmount < 0) {
       setError("Total deductions exceed the security deposit amount."); return;
     }
+    const savedDeductions = deductions
+      .filter((d) => (d.category || d.reason).trim() || parseFloat(d.amount))
+      .map((d) => ({ ...d, reason: d.category === "Other" ? d.reason : (d.category || d.reason) }));
+
     updateContract({
       ...contract,
-      depositStatus:        "Settled",
-      depositDeductions:    deductions
-        .filter((d) => (d.category || d.reason).trim() || parseFloat(d.amount))
-        .map((d) => ({ ...d, reason: d.category === "Other" ? d.reason : (d.category || d.reason) })),
+      depositStatus:         isRevision ? "Revised" : "Settled",
+      depositDeductions:     savedDeductions,
       depositRefundedAmount: refundAmount,
-      depositSettledAt:     new Date().toISOString(),
-      inspectionNotes:      inspectionNotes.trim() || null,
+      depositSettledAt:      isRevision ? contract.depositSettledAt : new Date().toISOString(),
+      inspectionNotes:       inspectionNotes.trim() || null,
+      ...(isRevision && {
+        history: [
+          ...(contract.history || []),
+          `Settlement revised — refund adjusted to ${fmt(refundAmount)} — ${TODAY}`,
+        ],
+      }),
     });
     onClose();
   };
@@ -86,7 +103,7 @@ export function SettleDepositDrawer({ tenant, contract, unit, onClose }) {
       <div className="ovl" style={{ zIndex: 55 }} onClick={onClose} />
       <div className="drawer" style={{ width: 520 }}>
         <div className="drw-hd">
-          <div className="drw-t">Settle Deposit — {tenant.name}</div>
+          <div className="drw-t">{isRevision ? "Revise Settlement" : "Settle Deposit"} — {tenant.name}</div>
           <button className="drw-x" type="button" onClick={onClose} aria-label="Close">✕</button>
         </div>
 
@@ -185,7 +202,7 @@ export function SettleDepositDrawer({ tenant, contract, unit, onClose }) {
         </div>
 
         <div className="drw-ft">
-          <button className="btn btn-p" onClick={handleSettle}>Confirm &amp; Settle</button>
+          <button className="btn btn-p" onClick={handleSettle}>{isRevision ? "Save Revision" : "Confirm & Settle"}</button>
           <button className="btn" onClick={onClose}>Cancel</button>
         </div>
       </div>

@@ -63,8 +63,8 @@ export function DepositsView() {
   const [depositTab,    setDepositTab]    = useState("held");
 
   const depositContracts = contracts.filter((c) => (c.securityDeposit || 0) > 0);
-  const heldContracts    = depositContracts.filter((c) => c.depositStatus !== "Settled");
-  const settledContracts = depositContracts.filter((c) => c.depositStatus === "Settled");
+  const heldContracts    = depositContracts.filter((c) => !["Settled", "Revised"].includes(c.depositStatus));
+  const settledContracts = depositContracts.filter((c) => ["Settled", "Revised"].includes(c.depositStatus));
 
   return (
     <>
@@ -73,6 +73,7 @@ export function DepositsView() {
           tenant={depositDrawer.tenant}
           contract={depositDrawer.contract}
           unit={depositDrawer.unit}
+          isRevision={depositDrawer.isRevision}
           onClose={() => setDepositDrawer(null)}
         />
       )}
@@ -163,7 +164,7 @@ export function DepositsView() {
                     <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Deposit</th>
                     <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Refunded</th>
                     <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Settled On</th>
-                    <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Statement</th>
+                    <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -183,13 +184,22 @@ export function DepositsView() {
                           {c.depositSettledAt ? new Date(c.depositSettledAt).toLocaleDateString("en-GB") : "—"}
                         </td>
                         <td style={{ padding: "10px 14px", textAlign: "right" }}>
-                          <button
-                            className="btn"
-                            style={{ fontSize: 11, padding: "4px 12px" }}
-                            onClick={() => setStmtModal({ tenant: t || { name: c.tenant }, contract: c })}
-                          >
-                            View Statement
-                          </button>
+                          <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                            <button
+                              className="btn"
+                              style={{ fontSize: 11, padding: "4px 12px", color: "#2563EB", borderColor: "#BFDBFE" }}
+                              onClick={() => setDepositDrawer({ tenant: t || { name: c.tenant }, contract: c, unit: units.find((u) => u.id === c.unitId), isRevision: true })}
+                            >
+                              Revise
+                            </button>
+                            <button
+                              className="btn"
+                              style={{ fontSize: 11, padding: "4px 12px" }}
+                              onClick={() => setStmtModal({ tenant: t || { name: c.tenant }, contract: c })}
+                            >
+                              Statement
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

@@ -67,6 +67,19 @@ export function FinanceProvider({ role, children }) {
   const dismissTask = (taskId) =>
     setDynamicTasks((ts) => ts.map((t) => (t.id === taskId ? { ...t, done: true } : t)));
 
+  const revertCheque = (chequeId, targetStatus, note) => {
+    setCheques((cs) => cs.map((c) => {
+      if (c.id !== chequeId) return c;
+      const entry = `Reverted: ${c.status} → ${targetStatus} by admin on ${TODAY}${note ? ` — ${note}` : ""}`;
+      if (c.status === "Cleared") {
+        // eslint-disable-next-line no-unused-vars
+        const { clearedAt, monthRef, ...rest } = c;
+        return { ...rest, status: targetStatus, history: [...(c.history || []), entry] };
+      }
+      return { ...c, status: targetStatus, history: [...(c.history || []), entry] };
+    }));
+  };
+
   const addCheque = (cheque) => setCheques((cs) => {
     if (cs.some((c) => c.id === cheque.id)) {
       console.warn(`[addCheque] ID collision detected: ${cheque.id} — ignored`);
@@ -133,7 +146,7 @@ export function FinanceProvider({ role, children }) {
       transfers, setTransfers, updateTransfer,
       vatReturns, addVatReturn,
       expenses, addExpense,
-      dynamicTasks, addTask, dismissTask,
+      dynamicTasks, addTask, dismissTask, revertCheque,
     }}>
       {children}
     </FinanceCtx.Provider>
