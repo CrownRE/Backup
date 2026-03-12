@@ -18,15 +18,27 @@ No linter, no tests. Validate changes with `npm run build` — a clean build is 
 
 ## Architecture
 
-**Stack:** React 18 + Vite. No backend, no router library. All state persists to `localStorage` via `usePersisted()` in `AppContext.jsx`.
+**Stack:** React 18 + Vite. No backend, no router library. All state persists to `localStorage` via `usePersisted()` in `src/context/contextUtils.js`.
 
 ### Navigation
 
-Navigation is pure React state — no URL routing. `NavCtx` holds `{ nav, setNav, navParam }`. Calling `setNav("contracts")` re-renders `Router.jsx` which maps nav strings to page components. `navParam` carries optional data (e.g. `{ openTenantId }`) to pre-open a drawer on the target page. Deep-linking and browser back/forward do not work by design.
+Navigation is pure React state — no URL routing. `NavCtx` holds `{ nav, setNav, navParam }`. Calling `setNav("contracts")` re-renders `Router.jsx` which maps nav strings to page components. `navParam` carries optional data (e.g. `{ openTenantId }`) to pre-open a drawer on the target page.
 
-### State (AppContext.jsx)
+### State / Contexts
 
-Single `AppCtx` holds everything. All collections use `usePersisted(key, seedFallback)` — first load uses seed data from `src/data/`; subsequent loads restore from `localStorage`. **Schema changes require manually clearing localStorage** — old stored data takes precedence over seed changes.
+`AppContext.jsx` bridges four sub-contexts into a flat namespace via `AppCtxBridge`. Read data using:
+- `useApp()` — all state (cheques, contracts, tenants, units, properties, transfers, owners, courts, tasks, etc.)
+- `useNav()` — `{ nav, setNav, navParam }`
+- `useDark()` — dark mode boolean
+
+| Context | Key state |
+|---|---|
+| `AppContext.jsx` | `role`, `dark`, `ownerName`, `collapsed` |
+| `FinanceContext.jsx` | `cheques`, `transfers`, `vatReturns`, `expenses`, `dynamicTasks` |
+| `EntityContext.jsx` | `properties`, `units`, `tenants`, `contracts`, `owners`, `maintenanceLogs` |
+| `OperationsContext.jsx` | `courts`, `notices`, `leads`, `comms` |
+
+All collections use `usePersisted(key, seedFallback)` — first load uses seed data from `src/data/`; subsequent loads restore from `localStorage`. **Schema changes require manually clearing localStorage.**
 
 | State | localStorage key | Seed |
 |---|---|---|
@@ -52,143 +64,127 @@ Single `AppCtx` holds everything. All collections use `usePersisted(key, seedFal
 
 Lease fields live on **contracts**, not tenants:
 
-- **Tenant** (`data/tenants.js`): identity only — `id, name, type, phone, email, emiratesId, nationality, activeContractId`
+- **Tenant** (`data/tenants.js`): identity only — `id, name, type, phone, email, emiratesId, nationality`
 - **Contract** (`data/contracts.js`): all lease terms — `leaseStart, leaseEnd, rent, unit, unitId, prop, propId, securityDeposit, depositStatus, depositDeductions, depositRefundedAmount, depositSettledAt, inspectionNotes, history[], status, contractNo, attestedAt, intent`
 
-Use `getActiveContract(tenantId)` from context to get a tenant's current contract. **Never read lease or deposit fields from the tenant object** — they no longer exist there.
+Use `getActiveContract(tenantId)` from context to get a tenant's current contract (returns Active/Pending only). **Never read lease or deposit fields from the tenant object.**
 
-Deposit settlement fields (`depositStatus`, `depositDeductions`, `depositRefundedAmount`, `depositSettledAt`) also live on the contract. `FinancePage` and `SettleDepositDrawer` both read/write these via `updateContract`.
-
-**Cheque schema** (`data/cheques.js`) — key fields beyond the obvious:
+**Cheque schema** — key fields beyond the obvious:
 
 | Field | Set by | Purpose |
 |---|---|---|
-| `clearedAt` | `updateCheque()` auto-stamp on first `→ Cleared` transition | Displayed in Finance Collection "Cleared On" column |
+| `clearedAt` | `updateCheque()` auto-stamp on `→ Cleared` | Displayed in Finance Collection "Cleared On" column |
 | `monthRef` | `updateCheque()` auto-stamp alongside `clearedAt` | Receipt reference e.g. `RCP-202601-001` |
-| `replacesId` | `ReplacementForm`, `PartialForm` | Links sub-cheque to its parent; controls hierarchical display in `ChequesTable` and excludes sub-cheques from N-of-M payment counter |
-
-A one-time migration `useEffect` in `AppContext.jsx` backfills `clearedAt` from history text (`"Cleared — 5 Apr 2025"`) for records stored before the field existed. Seed data in `data/cheques.js` also has `clearedAt` pre-filled on all Cleared entries.
+| `replacesId` | `ReplacementForm`, `PartialForm` | Links sub-cheque to parent; controls hierarchical display in `ChequesTable`; excludes sub-cheques from N-of-M payment counter |
 
 ### Roles & Navigation
 
-`admin`, `leasing`, `accountant`, `manager`, `owner`. Nav items per role are in `src/constants/navigation.js`. Contracts page is visible to admin/leasing/manager only (not accountant or owner).
+`admin`, `leasing`, `accountant`, `manager`, `owner`. Nav items per role are in `src/constants/navigation.js`. Role is set via the Topbar dropdown and persisted as `alwan_role`. On role change, nav resets to `"dashboard"`.
 
-Role is set via the Topbar dropdown and persisted as `alwan_role`. On role change, nav resets to `"dashboard"`.
+Use `usePermission()` from `src/hooks/usePermission.js` for all permission checks — returns a flat object of booleans (`canCreateLease`, `canTerminateContract`, `isAdmin`, etc.).
 
 ### Multi-Owner Support
 
-When `role === "owner"`, the Topbar renders an owner selector that sets `ownerName` in context. All owner-filtered views (`OwnerDashboard`, `ReportsPage`, `TransfersPage`) must read `ownerName` from context — **not** `currentRoleData?.user` or any split of it. `filterPropertiesForOwner()` does exact full-name match against `property.owners[].name`.
+When `role === "owner"`, the Topbar renders an owner selector that sets `ownerName` in context. All owner-filtered views must read `ownerName` from context. `filterPropertiesForOwner()` does exact full-name match against `property.owners[].name`.
 
-### CSS Variables
+---
 
-Defined in `src/styles/global.css`. Valid names:
-
-- Surfaces: `--sf`, `--sf2`
-- Border: `--bd`
-- Text: `--tx`, `--tx2`, `--tx3`
-- Accent: `--ac`, `--acb`
-
-**Do not use** `--sf1`, `--br1`, `--tx1` — these are not defined.
-
-### Business Rules (`src/utils/businessRules.js`)
+## Business Rules (`src/utils/businessRules.js`)
 
 Single source of truth for all domain logic. Key exports:
-- `VALID_TRANSITIONS` — cheque status state machine; `canTransition(from, to)`
-- `renewalUrgency(daysLeft)` — returns `"Urgent"/"High"/"Medium"/null` at 30/60/90 day thresholds
-- `applyBounceReturn(cheque)` — increments bounce count, sets penalty (AED 500), triggers RDSC escalation task on 2nd bounce
-- `calculateClearDistribution(amount, reservePct)` — splits cleared amount into reserve + owner payout
-- `PERMISSIONS` / `can(role, permission)` — role permissions matrix
-- `filterPropertiesForOwner(properties, ownerName)` / `getOwnerStake(property, ownerName)`
 
-### Shared UI Components (`src/components/ui/Badge.jsx`)
+| Export | Purpose |
+|---|---|
+| `VALID_TRANSITIONS` / `canTransition(from, to)` | Cheque status state machine; enforced in `FinanceContext.updateCheque()` |
+| `renewalUrgency(daysLeft)` | Returns `"Urgent"/"High"/"Medium"/null` at 30/60/90 day thresholds |
+| `urgencyColor(days)` | CSS color string for days-remaining (uses same thresholds) |
+| `applyBounceReturn(cheque)` | Increments bounce count, sets AED 500 penalty, triggers RDSC task on 2nd bounce |
+| `calculateClearDistribution(amount, reservePct)` | Splits cleared amount into reserve + owner payout |
+| `canChangeVatMode(contract, cheques)` | Blocks VAT mode change after cheques exist for a contract |
+| `canReactivateContract(contract, contracts, units)` | Guards reactivation: unit must be Vacant with no conflicting active contract |
+| `PERMISSIONS` / `can(role, permission)` | Role permissions matrix |
+| `filterPropertiesForOwner(properties, ownerName)` / `getOwnerStake(property, ownerName)` | Owner-scoped property access |
 
-- `Badge` — status badge (color driven by `src/constants/statusColors.js`)
-- `SortTh` — sortable table header
-- `StatCard` — dashboard stat card with icon, label, value, sub-label
-- `VTog` — toggle button group
-- `PriBadge` — priority badge
-- `Alert` — inline alert strip
+---
 
-### Utility Functions
+## Utility Functions
 
-- `src/utils/format.js`: `fmt(n)` → `"AED 1,234"`, `pct(a,b)`, `fmtDate(d)`, `fmtTS()`
-- `src/utils/dates.js`: `TODAY`, `daysUntil(dateStr)`, `addDays`, `addMonths`, `addYears`, `nextChequeNo(cheques)`
-- `src/utils/hooks.js`: `useEscapeKey(callback)` — closes drawers on Escape
+- **`src/utils/format.js`**: `fmt(n)` → `"AED 1,234"`, `pct(a,b)`, `fmtDate(d)`, `fmtTS()`, `pctColor(p)`, `pctBg(p)` (collection % colors)
+- **`src/utils/dates.js`**: `TODAY`, `daysUntil`, `addDays/Months/Years`, `nextChequeNo(cheques)`, `dailyPeriods`, `weeklyPeriods`, `monthlyPeriods`, `yearlyPeriods`, `rollingMonths`
+- **`src/utils/cheques.js`**: `buildChequeHierarchy(cheques)` → `{ subsByParent, rootItems }`, `computePaymentInfo(targetId, allCheques)` → `{ idx, total }`
+- **`src/utils/quarters.js`**: `ownerQuarterKey`, `ownerQuarterLabel`, `ownerQuarterDeadline`, `ownerRecentQuarters`
+- **`src/hooks/usePermission.js`**: `usePermission()` — flat permissions object for current role, memoized on `[role]`
+- **`src/hooks/useBadgeCounts.js`**: `useBadgeCounts()` — pre-computed sidebar badge counts
 
-### Drawers Pattern
+---
 
-Drawers are rendered inline at the bottom of their parent page/component (not portals). They use `.ovl` (overlay) + `.drawer` CSS classes. Always include `useEscapeKey(onClose)` and an overlay `onClick={onClose}`.
+## Shared UI Components
 
-**`ChequeDrawer`** has two tabs — "Cheque" (all existing detail + action forms) and "Contract" (contract summary + full cheque schedule for the unit). Footer actions only render on the Cheque tab. It accepts `cheque, role, paymentInfo, onClose, onUpdate` props.
+### Layout
+- **`src/components/layout/Drawer.jsx`** — shared drawer wrapper. Handles overlay, header, close button, escape key. Props: `title`, `onClose`, `children`, `footer`, `headerExtra` (rendered between header and body — used for step tabs in wizards). **Do not manually add overlay/escape key in drawers that use this.**
+- **`src/components/cheques/ActionFormShell.jsx`** — shared container for cheque action forms. Props: `title`, `error`, `onBack`, `saveButton` (the varying save button element), `children`.
 
-**`ChequesTable`** renders sub-payments (cheques with `replacesId`) indented under their parent row with a `↳` prefix. The `paymentIndexMap` (N-of-M counter) excludes sub-cheques. Sub-rows are sorted by due date within each parent group.
+### Filters (`src/components/filters/`)
+- **`PropertyFilter`** — property `<select>`. Props: `properties, value, onChange, valueKey` (default `"name"`, use `"id"` for ID-based filters), `style`.
+- **`OwnerFilter`** — owner `<select>`. Props: `owners, value, onChange, style`.
+- **`StatusButtonGroup`** — row of toggle buttons. Props: `options, value, onChange, style, buttonStyle`. Use `value="All"` as the sentinel for "show all".
 
-**Inline drawer from `FinancePage`**: `FinancePage` renders `ChequeDrawer` directly via a `viewCheque` state rather than navigating away. It uses a local `computePaymentInfo(targetId, allCheques)` helper that mirrors the `ChequesTable` logic (filters out `replacesId` cheques). Do **not** call `setNav("cheques", ...)` from `FinancePage`.
+### Badges & Status
+- **`src/components/ui/Badge.jsx`**: `Badge` (status badge), `SortTh`, `VTog`, `PriBadge`, `EmptyState`
+- **`src/constants/statusColors.js`**: `getStatusColor(status, dark)` — covers all statuses including `"Terminated"` (purple) and `"Expired"` (gray). Fallback is `"Upcoming"` (blue).
 
-### Lease Wizard (NewLeaseDrawer / RenewalLeaseDrawer)
+### Leases
+- **`src/components/leases/VatBlock.jsx`** — shared VAT toggle + mode selector. Props: `vatEnabled, setVatEnabled, totalRent, vatAmt, vatMode, setVatMode, isLocked` (renewal = true, disables buttons), `showAutoHint` (new lease = true).
+- **`src/components/leases/ReactivateContractDrawer.jsx`** — undo contract termination. Restores contract to Active and unit to Occupied. Uses `canReactivateContract()` guard.
 
-Both are 3-step wizards: Step 1 = tenant info, Step 2 = contract terms + cheque schedule, Step 3 = attestation (Ejari contract number + cheque numbers). `handleCreate()` runs at end of Step 2 (creates tenant + contract with `status: "Pending"`), `handleAttest()` runs at end of Step 3 (sets `status: "Active"`, updates unit to Occupied, creates expense if attestation fee > 0).
+### Tenants
+- **`src/components/tenants/TenantDrawer.jsx`** — tenant detail drawer with tabs: Details, Cheques (hierarchical), Contracts, Comms (log form).
 
-### VAT & Cheque Amounts
+---
+
+## CSS
+
+CSS variables in `src/styles/global.css`. Valid names:
+- Surfaces: `--sf`, `--sf2` | Border: `--bd` | Text: `--tx`, `--tx2`, `--tx3` | Accent: `--ac`, `--acb`
+- **Do not use** `--sf1`, `--br1`, `--tx1` — not defined.
+
+Utility classes: `.flex-row` (flex + align-items:center + gap:8px), `.flex-wrap` (flex-wrap:wrap), `.flex-between` (flex + justify-content:space-between + gap:8px).
+
+Existing classes to use instead of repeating inline styles: `.info-row`, `.info-lb`, `.info-vl` (label-value rows), `.sect-hd` (section headings), `.card`, `.card-h`, `.al`, `.al-r` (alerts).
+
+---
+
+## Drawers Pattern
+
+Drawers use the shared `Drawer` component from `src/components/layout/Drawer.jsx`. Escape key and overlay click are handled internally — do not add `useEscapeKey` or `.ovl` manually in drawer components. Drawers are rendered inline at the bottom of their parent page/component (not portals).
+
+**`ChequeDrawer`** — two tabs: "Cheque" (detail + action forms) and "Contract" (contract summary + full cheque schedule). Accepts `cheque, role, paymentInfo, onClose, onUpdate`.
+
+**`ChequesTable`** — renders sub-payments (cheques with `replacesId`) indented under their parent. Uses `buildChequeHierarchy()` from `src/utils/cheques.js`.
+
+---
+
+## Lease Wizard (NewLeaseDrawer / RenewalLeaseDrawer)
+
+Both are 3-step wizards using `headerExtra` prop of `Drawer` for step tabs. Step 1 = tenant info, Step 2 = contract terms + cheque schedule, Step 3 = attestation. `handleCreate()` runs at end of Step 2 (creates tenant + contract with `status: "Pending"`), `handleAttest()` runs at end of Step 3 (sets `status: "Active"`, updates unit to Occupied).
+
+---
+
+## VAT & Cheque Amounts
 
 Cheques have three amount fields:
-- `amount` — base rent (used for owner share calculations: `amount * stake / 100`)
+- `amount` — base rent (used for owner share calculations)
 - `vatAmount` — VAT portion (0 if no VAT)
-- `totalWithVat` — physical cheque amount (what tenant actually pays)
+- `totalWithVat` — physical cheque amount (what tenant pays)
 
-**Always display `totalWithVat || amount`** in any UI showing cheque amounts. Owner share calculations stay on `amount` (base rent) — VAT is government revenue, not owner income.
+**Always display `totalWithVat || amount`** in UI. Owner share calculations stay on `amount`.
 
-VAT modes on contracts:
-- `vatMode: "included"` — each rent cheque embeds VAT (e.g. 26,250 = 25,000 rent + 1,250 VAT)
-- `vatMode: "separate"` — rent cheques at base rent; one extra `isVatCheque: true` cheque for total VAT
-
-**Grand total formula** (both modes): `scheduleTotal + vatAmt + (securityDeposit || 0)`
-
-### Owner VAT Period Settings
-
-Owners with a TRN have two extra fields for custom VAT quarter configuration:
-- `vatPeriodStart` (int 1–12) — which month starts a quarter (default 1 = Jan)
-- `vatSubmissionDays` (int 1–60) — days after quarter end before filing deadline (default 28)
-
-Quarter key format: `"YYYY-MM"` (year + zero-padded start month of the quarter). Helper functions for this logic currently live in `FinancePage.jsx` (file-level): `ownerQuarterKey(dateStr, periodStart)`, `ownerQuarterLabel(qKey)`, `ownerQuarterDeadline(qKey, submissionDays)`, `ownerRecentQuarters(periodStart, count)`. **These are duplicated in OwnersPage.jsx as an inline IIFE** — planned extraction to `src/utils/quarters.js`.
-
-### VAT Returns
-
-`vatReturns` (persisted as `alwan_vat`) stores filed returns. Each entry: `{ id, ownerId, ownerName, trn, propNames[], period (YYYY-MM), vatCollected, vatFiled, ref, filedAt, status: "Filed" }`.
-
-`FinancePage` renders the VAT Accounts section with clickable quarterly rows that expand to show cleared VAT cheques (`vatDrilldown` state). Filing triggers `exportVatStatement()` which downloads a `.txt` tax statement.
+VAT modes: `"included"` (VAT embedded in each cheque) | `"separate"` (extra `isVatCheque: true` cheque for total VAT). `canChangeVatMode()` blocks changing mode after cheques exist.
 
 ---
 
-## Version Control & Restore Points
+## Version Control
 
-Git is initialized in this repo. Current restore point:
-- **Tag:** `v1.0-restore-point` (commit `72805e1`)
+Git is initialized. Restore point tag: `v1.0-restore-point` (commit `72805e1`).
 - **To revert all files:** `git checkout v1.0-restore-point -- .`
 - **Create new restore point:** `git add -A && git commit -m "message" && git tag vX.Y-description`
-
----
-
-## Improvement Roadmap (Sequenced)
-
-Planned improvements from the 3-agent audit. Implement in this order:
-
-### Sprint 1 — Critical Fixes (no visual change)
-1. **ID collision** — Replace all `Date.now()` with `crypto.randomUUID()` in: `NewOwnerDrawer.jsx`, `NewPropertyDrawer.jsx`, `NewLeaseDrawer.jsx`, `PartialForm.jsx`, `ReplacementForm.jsx`, `FileVatReturnDrawer.jsx`, `SettleDepositDrawer.jsx`, and anywhere else `_${Date.now()}` appears. Add duplicate-ID guard in `addCheque()`.
-2. **canTransition() in context** — Call `canTransition(oldStatus, updated.status)` inside `updateCheque()` in `AppContext.jsx` before applying the update.
-3. **Quarter logic extraction** — Move `ownerQuarterKey/Label/Deadline/RecentQuarters` from `FinancePage.jsx` to `src/utils/quarters.js`. Update `OwnersPage.jsx` IIFE to import from there.
-
-### Sprint 2 — Architecture
-4. **Split AppContext** — Extract `AuthContext` (role, ownerName, dark, collapsed), `FinanceContext` (cheques, transfers, vatReturns, expenses), `EntityContext` (properties, units, tenants, contracts, owners), `OperationsContext` (tasks, notices, leads, comms, courts, maintenanceLogs).
-5. **Memoize computeStats()** — Wrap OwnersPage owner stats in `useMemo` keyed on `[owners, properties, units, cheques, transfers, maintenanceLogs]`.
-6. **Config constants** — Move magic numbers (BOUNCE_FEE=500, RESERVE_PCT=5, GRACE_PERIOD=5, EJARI_DAYS=90) into `src/constants/config.js`.
-
-### Sprint 3 — UI/UX
-7. **Mobile badge counts** — Extract `getBadge()` logic from `Sidebar.jsx` and `BottomNav.jsx` into shared `useBadgeLogic()` hook. Show counts on mobile nav.
-8. **Form validation CSS** — Add `.form-in.error`, `.form-error`, `.al-s` (success alert), required field indicator to `global.css`.
-9. **Semantic color variables** — Add `--c-success`, `--c-success-bg`, `--c-error`, `--c-error-bg`, `--c-warning`, `--c-warning-bg` to CSS variables.
-
-### Sprint 4 — Data Integrity
-10. **localStorage error surfacing** — Surface `QuotaExceededError` and corrupt JSON as user-visible warnings. Add Export Data button.
-11. **RBAC in context** — Pass `role` into context mutation functions; validate `can(role, permission)` before executing.
-12. **VAT mode lock** — Prevent changing `vatMode` on a contract after its first cheque has been created.
