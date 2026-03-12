@@ -6,6 +6,7 @@ import { fmt }                         from "../utils/format";
 import { TODAY, daysUntil, addDays }   from "../utils/dates";
 import { RenewalLeaseDrawer }          from "../components/leases/RenewalLeaseDrawer";
 import { TerminateContractDrawer }     from "../components/leases/TerminateContractDrawer";
+import { ReactivateContractDrawer }   from "../components/leases/ReactivateContractDrawer";
 import { AmendContractDrawer }         from "../components/leases/AmendContractDrawer";
 import { RenewalsTable }               from "../components/renewals/RenewalsTable";
 import { NoticesArchive }              from "../components/renewals/NoticesArchive";
@@ -22,7 +23,8 @@ export function ContractsPage() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [propFilter,  setPropFilter]  = useState("All");
   const [renewalFor,   setRenewalFor]  = useState(null);
-  const [terminateFor, setTerminateFor] = useState(null);
+  const [terminateFor,  setTerminateFor]  = useState(null);
+  const [reactivateFor, setReactivateFor] = useState(null);
   const [amendFor,     setAmendFor]    = useState(null);
 
   useEffect(() => {
@@ -217,6 +219,15 @@ export function ContractsPage() {
                               Terminate
                             </button>
                           )}
+                          {c.status === "Terminated" && canTerminate && (
+                            <button
+                              className="btn"
+                              style={{ fontSize: 10, padding: "3px 8px", color: "#16A34A", borderColor: "#BBF7D0" }}
+                              onClick={() => setReactivateFor(c)}
+                            >
+                              Reactivate
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}
@@ -250,6 +261,12 @@ export function ContractsPage() {
           tenant={terminateFor.tenant}
           contract={terminateFor.contract}
           onClose={() => setTerminateFor(null)}
+        />
+      )}
+      {reactivateFor && (
+        <ReactivateContractDrawer
+          contract={reactivateFor}
+          onClose={() => setReactivateFor(null)}
         />
       )}
       {amendFor && (

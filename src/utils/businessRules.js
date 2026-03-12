@@ -326,3 +326,21 @@ export function canChangeVatMode(contract, cheques) {
   }
   return { ok: true };
 }
+
+// ─────────────────────────────────────────────────────────────────
+// RULE 15 — CONTRACT REACTIVATION GUARD
+// A terminated contract can only be reactivated if the unit is still
+// vacant and no other contract is active/pending for that unit.
+// ─────────────────────────────────────────────────────────────────
+export function canReactivateContract(contract, contracts, units) {
+  const unit = units.find((u) => u.id === contract.unitId);
+  if (!unit) return { ok: false, reason: "Unit not found." };
+  if (unit.status !== "Vacant")
+    return { ok: false, reason: "Unit is currently occupied by another tenant." };
+  const conflict = contracts.find(
+    (c) => c.id !== contract.id && c.unitId === contract.unitId && ["Active", "Pending"].includes(c.status)
+  );
+  if (conflict)
+    return { ok: false, reason: `Unit has an active contract (${conflict.contractNo || conflict.tenant}).` };
+  return { ok: true };
+}

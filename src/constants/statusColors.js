@@ -22,6 +22,8 @@ export const STATUS_LIGHT = {
   "Replaced":             { bg: "#FFFBEB", c: "#92400E" },
   "Partial Paid":         { bg: "#F0F9FF", c: "#0369A1" },
   "Replacement Chq":      { bg: "#FFF7ED", c: "#C2410C" },
+  "Terminated":           { bg: "#FDF4FF", c: "#7E22CE" },
+  "Expired":              { bg: "#F9FAFB", c: "#6B7280" },
 };
 
 export const STATUS_DARK = {
@@ -48,6 +50,8 @@ export const STATUS_DARK = {
   "Replaced":             { bg: "#3a2908", c: "#FDE68A" },
   "Partial Paid":         { bg: "#0c2a3a", c: "#7DD3FC" },
   "Replacement Chq":      { bg: "#431407", c: "#FB923C" },
+  "Terminated":           { bg: "#2e1552", c: "#D8B4FE" },
+  "Expired":              { bg: "#1f2937", c: "#9CA3AF" },
 };
 
 export function getStatusColor(status, dark) {
