@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useApp }   from "../../context/AppContext";
 import { fmt }      from "../../utils/format";
 import { SettleDepositDrawer } from "../../components/finance/SettleDepositDrawer";
+import { PropertyFilter }      from "../../components/filters/PropertyFilter";
 
 function DepositStatementModal({ tenant, contract, onClose }) {
   const lines = [
@@ -57,14 +58,35 @@ function DepositStatementModal({ tenant, contract, onClose }) {
 }
 
 export function DepositsView() {
-  const { contracts, tenants, units } = useApp();
+  const { contracts, tenants, units, properties } = useApp();
   const [depositDrawer, setDepositDrawer] = useState(null); // { tenant, contract, unit }
   const [stmtModal,     setStmtModal]     = useState(null); // { tenant, contract }
   const [depositTab,    setDepositTab]    = useState("held");
+  const [propFilter,    setPropFilter]    = useState("All");
 
   const depositContracts = contracts.filter((c) => (c.securityDeposit || 0) > 0);
   const heldContracts    = depositContracts.filter((c) => !["Settled", "Revised"].includes(c.depositStatus));
   const settledContracts = depositContracts.filter((c) => ["Settled", "Revised"].includes(c.depositStatus));
+
+  // Enrich held contracts with derived bank account
+  const heldWithBank = heldContracts.map((c) => ({
+    ...c,
+    bankAccount: properties.find((p) => p.id === c.propId)?.bank || "—",
+  }));
+
+  // Dashboard aggregates
+  const totalHeld     = heldContracts.reduce((s, c) => s + (c.securityDeposit || 0), 0);
+  const depositsByBank = heldWithBank.reduce((acc, c) => {
+    if (!acc[c.bankAccount]) acc[c.bankAccount] = { total: 0, count: 0 };
+    acc[c.bankAccount].total += c.securityDeposit || 0;
+    acc[c.bankAccount].count += 1;
+    return acc;
+  }, {});
+
+  // Filtered held list
+  const filteredHeld = heldWithBank.filter(
+    (c) => propFilter === "All" || c.propId === propFilter
+  );
 
   return (
     <>
@@ -88,6 +110,22 @@ export function DepositsView() {
       <div>
         <div className="sect-hd" style={{ fontSize: 15, marginBottom: 12 }}>Security Deposits</div>
 
+        {/* Summary dashboard */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 20 }}>
+          <div style={{ background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 8, padding: "10px 16px", minWidth: 140 }}>
+            <div style={{ fontSize: 10, color: "var(--tx3)", fontWeight: 700, textTransform: "uppercase", marginBottom: 4 }}>Total Held</div>
+            <div style={{ fontSize: 16, fontWeight: 800 }}>{fmt(totalHeld)}</div>
+            <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 2 }}>{heldContracts.length} deposit{heldContracts.length !== 1 ? "s" : ""}</div>
+          </div>
+          {Object.entries(depositsByBank).map(([bank, { total, count }]) => (
+            <div key={bank} style={{ background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 8, padding: "10px 16px", minWidth: 140 }}>
+              <div style={{ fontSize: 10, color: "var(--tx3)", fontWeight: 700, textTransform: "uppercase", marginBottom: 4 }}>{bank}</div>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>{fmt(total)}</div>
+              <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 2 }}>{count} deposit{count !== 1 ? "s" : ""}</div>
+            </div>
+          ))}
+        </div>
+
         <div style={{ display: "flex", gap: 4, marginBottom: 16 }}>
           {[["held", `Held (${heldContracts.length})`], ["settled", `Settled (${settledContracts.length})`]].map(([id, label]) => (
             <button
@@ -108,8 +146,13 @@ export function DepositsView() {
 
         {depositTab === "held" && (
           <>
-            {heldContracts.length === 0 ? (
-              <div style={{ color: "var(--tx3)", fontSize: 13 }}>No held deposits.</div>
+            <div style={{ marginBottom: 12 }}>
+              <PropertyFilter properties={properties} value={propFilter} onChange={setPropFilter} valueKey="id" />
+            </div>
+            {filteredHeld.length === 0 ? (
+              <div style={{ color: "var(--tx3)", fontSize: 13 }}>
+                {heldContracts.length === 0 ? "No held deposits." : "No deposits match the selected property."}
+              </div>
             ) : (
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 10, overflow: "hidden" }}>
                 <thead>
@@ -117,12 +160,13 @@ export function DepositsView() {
                     <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Tenant</th>
                     <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Unit</th>
                     <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Property</th>
+                    <th style={{ padding: "8px 14px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Bank Account</th>
                     <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Deposit</th>
                     <th style={{ padding: "8px 14px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {heldContracts.map((c) => {
+                  {filteredHeld.map((c) => {
                     const t    = tenants.find((ten) => ten.id === c.tenantId);
                     const unit = units.find((u) => u.id === c.unitId);
                     return (
@@ -130,6 +174,7 @@ export function DepositsView() {
                         <td style={{ padding: "10px 14px" }}><strong>{t?.name || c.tenant}</strong></td>
                         <td style={{ padding: "10px 14px", color: "var(--tx2)" }}>{c.unit}</td>
                         <td style={{ padding: "10px 14px", color: "var(--tx2)" }}>{c.prop}</td>
+                        <td style={{ padding: "10px 14px", color: "var(--tx2)", fontSize: 11 }}>{c.bankAccount}</td>
                         <td style={{ padding: "10px 14px", textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
                           {fmt(c.securityDeposit)}
                         </td>

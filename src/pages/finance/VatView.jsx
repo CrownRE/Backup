@@ -56,6 +56,17 @@ export function VatView() {
   const vatProperties  = properties.filter((p) => p.vatTrnOwnerId);
   const vatOwners      = owners.filter((o) => vatProperties.some((p) => p.vatTrnOwnerId === o.id));
 
+  const vatClearedAll = cheques.filter((c) => c.status === "Cleared" && (c.vatAmount || 0) > 0);
+  const vatByBank     = Object.entries(
+    vatClearedAll.reduce((acc, c) => {
+      if (!acc[c.bank]) acc[c.bank] = { total: 0, count: 0 };
+      acc[c.bank].total += c.vatAmount;
+      acc[c.bank].count += 1;
+      return acc;
+    }, {})
+  );
+  const totalVatAll   = vatClearedAll.reduce((s, c) => s + c.vatAmount, 0);
+
   return (
     <>
       {vatDrawer && (
@@ -72,6 +83,43 @@ export function VatView() {
 
       <div style={{ marginBottom: 32 }}>
         <div className="sect-hd" style={{ fontSize: 15, marginBottom: 16 }}>VAT Accounts</div>
+
+        {vatByBank.length > 0 && (
+          <div style={{ marginBottom: 24, background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 10, overflow: "hidden" }}>
+            <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--bd)", fontWeight: 700, fontSize: 13 }}>
+              VAT in Bank Accounts
+            </div>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: "var(--sf2)" }}>
+                  <th style={{ padding: "7px 16px", textAlign: "left",  color: "var(--tx3)", fontWeight: 600 }}>Bank Account</th>
+                  <th style={{ padding: "7px 16px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>VAT Collected (AED)</th>
+                  <th style={{ padding: "7px 16px", textAlign: "right", color: "var(--tx3)", fontWeight: 600 }}>Cheques</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vatByBank.map(([bank, { total, count }]) => (
+                  <tr key={bank} style={{ borderTop: "1px solid var(--bd)" }}>
+                    <td style={{ padding: "8px 16px", fontWeight: 600 }}>{bank}</td>
+                    <td style={{ padding: "8px 16px", textAlign: "right", fontVariantNumeric: "tabular-nums", color: "#D97706", fontWeight: 700 }}>
+                      {fmt(total)}
+                    </td>
+                    <td style={{ padding: "8px 16px", textAlign: "right", color: "var(--tx3)" }}>{count}</td>
+                  </tr>
+                ))}
+                <tr style={{ borderTop: "2px solid var(--bd)", background: "var(--sf2)" }}>
+                  <td style={{ padding: "8px 16px", fontWeight: 700 }}>Total</td>
+                  <td style={{ padding: "8px 16px", textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 800 }}>
+                    {fmt(totalVatAll)}
+                  </td>
+                  <td style={{ padding: "8px 16px", textAlign: "right", fontWeight: 700, color: "var(--tx3)" }}>
+                    {vatClearedAll.length}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {vatOwners.length === 0 && (
           <div style={{ color: "var(--tx3)", fontSize: 13, padding: "16px 0" }}>
