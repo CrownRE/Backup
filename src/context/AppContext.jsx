@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useMemo } from "react";
 import { FinanceProvider,    useFinanceContext    } from "./FinanceContext";
 import { EntityProvider,     useEntityContext     } from "./EntityContext";
 import { OperationsProvider, useOperationsContext } from "./OperationsContext";
@@ -19,8 +19,13 @@ function AppCtxBridge({ authNav, children }) {
   const entity     = useEntityContext();
   const operations = useOperationsContext();
 
+  // Memoize value to prevent unnecessary re-renders of all consumers
+  const value = useMemo(() => ({
+    ...authNav, ...finance, ...entity, ...operations
+  }), [authNav, finance, entity, operations]);
+
   return (
-    <AppCtx.Provider value={{ ...authNav, ...finance, ...entity, ...operations }}>
+    <AppCtx.Provider value={value}>
       {children}
     </AppCtx.Provider>
   );
@@ -33,6 +38,7 @@ export function AppProvider({ children }) {
   const [dark,      setDark]      = usePersisted("alwan_dark", false);
   const [collapsed, setCollapsed] = useState(false);
   const [ownerName, setOwnerName] = usePersisted("alwan_owner_name", "");
+  const [drawer,    setDrawer]    = useState(null); // 'new-lease' | null
 
   const setNav = (page, param = null) => {
     setNav_(page);
@@ -52,6 +58,9 @@ export function AppProvider({ children }) {
     dark, setDark,
     collapsed, setCollapsed,
     ownerName, setOwnerName,
+    drawer, setDrawer,
+    openNewLease: () => setDrawer('new-lease'),
+    closeDrawer: () => setDrawer(null),
   };
 
   return (

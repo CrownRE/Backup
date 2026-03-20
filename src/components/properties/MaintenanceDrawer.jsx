@@ -8,6 +8,7 @@ export function MaintenanceDrawer({ property, onClose }) {
   const [date,            setDate]            = useState(new Date().toISOString().split("T")[0]);
   const [description,     setDescription]     = useState("");
   const [provider,        setProvider]        = useState("");
+  const [invoiceRef,      setInvoiceRef]      = useState("");
   const [cost,            setCost]            = useState("");
   const [paidFromReserve, setPaidFromReserve] = useState(false);
   const [error,           setError]           = useState("");
@@ -30,6 +31,7 @@ export function MaintenanceDrawer({ property, onClose }) {
       date,
       description:    description.trim(),
       provider:       provider.trim(),
+      invoiceRef:     invoiceRef.trim() || null,
       cost:           costNum,
       paidFromReserve,
       createdBy:      role,
@@ -65,6 +67,11 @@ export function MaintenanceDrawer({ property, onClose }) {
             <div className="form-lb">Service Provider *</div>
             <input className="form-in" placeholder="e.g. Al Maha HVAC Services"
               value={provider} onChange={(e) => setProvider(e.target.value)} />
+          </div>
+          <div className="form-row">
+            <div className="form-lb">Invoice Ref.</div>
+            <input className="form-in" placeholder="e.g. INV-2026-0042 (optional)"
+              value={invoiceRef} onChange={(e) => setInvoiceRef(e.target.value)} />
           </div>
           <div className="form-row">
             <div className="form-lb">Cost (AED) *</div>

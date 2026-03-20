@@ -1,0 +1,2164 @@
+import { useState, useMemo, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { useApp }                               from "../../context/AppContext";
+import { fmt, fmtDate }                         from "../../utils/format";
+import { addDays, addYears, addMonths, nextChequeNo } from "../../utils/dates";
+import { Drawer }       from "../layout/Drawer";
+import { VatBlock }     from "./VatBlock";
+import { WizardTable, WizardTotals } from "./ChequeWizard";
+import "./ChequeWizard/WizardStyles.css";
+
+const CHEQUE_COUNTS = [1, 2, 4, 6, 12];
+const TODAY = new Date().toISOString().split('T')[0];
+
+const TENANT_TYPES  = ["Commercial", "Residential", "Industrial"];
+const NATIONALITIES = [
+  "UAE","Saudi Arabia","Kuwait","Bahrain","Qatar","Oman","Jordan","Egypt","Lebanon","Syria",
+  "Iraq","Yemen","Libya","Morocco","Tunisia","Algeria","Sudan","India","Pakistan","Bangladesh",
+  "Sri Lanka","Nepal","Philippines","Indonesia","Malaysia","China","Japan","South Korea",
+  "United Kingdom","United States","Canada","Australia","France","Germany","Italy","Spain",
+  "Netherlands","Switzerland","Sweden","Norway","Denmark","Russia","Turkey","Iran","Afghanistan",
+  "South Africa","Nigeria","Kenya","Ethiopia","Ghana","Other",
+];
+
+// ── Input Sanitization Utilities ──────────────────────────────────────────────
+const sanitizeText = (input, maxLength = 200) => {
+  if (!input || typeof input !== 'string') return '';
+  // Remove control characters and normalize whitespace
+  return input
+    .replace(/[\x00-\x1F\x7F-\x9F]/g, '') // Remove control chars
+    .replace(/\s+/g, ' ')                  // Normalize whitespace
+    .trim()
+    .slice(0, maxLength);
+};
+
+const sanitizePhone = (input) => {
+  if (!input || typeof input !== 'string') return '';
+  // Allow only digits, spaces, +, -, (, )
+  return input
+    .replace(/[^\d\s+\-()]/g, '')
+    .trim()
+    .slice(0, 20);
+};
+
+const sanitizeEmail = (input) => {
+  if (!input || typeof input !== 'string') return '';
+  // Basic email sanitization - remove whitespace and control chars
+  return input
+    .replace(/[\x00-\x1F\x7F-\x9F\s]/g, '') // Remove control chars and whitespace
+    .trim()
+    .slice(0, 254);
+};
+
+const sanitizeEmiratesId = (input) => {
+  if (!input || typeof input !== 'string') return '';
+  // Allow digits and hyphens only
+  return input
+    .replace(/[^\d-]/g, '')
+    .trim()
+    .slice(0, 18);
+};
+
+const sanitizeChequeNo = (input) => {
+  if (!input || typeof input !== 'string') return '';
+  // Allow alphanumeric, hyphens, underscores
+  return input
+    .replace(/[^\w\-]/g, '')
+    .trim()
+    .slice(0, 50);
+};
+
+const sanitizeNumber = (input, min = 0, max = 999999999) => {
+  const num = parseInt(input);
+  if (isNaN(num)) return 0;
+  return Math.max(min, Math.min(max, num));
+};
+
+
+function Row({ label, children, hint }) {
+  return (
+    <div className="form-row">
+      <div className="form-lb">{label}</div>
+      {children}
+      {hint && <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 3 }}>{hint}</div>}
+    </div>
+  );
+}
+
+export function NewLeaseDrawer({ onClose }) {
+  const { properties, units, cheques, contracts, addTenant, addContract, updateContract, setUnits, setCheques, addExpense } = useApp();
+
+  const [step,  setStep]  = useState(1);
+  const [error, setError] = useState("");
+
+  // ── Step 1: Tenant info ──────────────────────────────────────────────────────
+  const [name,           setName]           = useState("");
+  const [tenantType,     setTenantType]     = useState("Commercial");
+  const [phone,          setPhone]          = useState("+971 ");
+  const [phone2,         setPhone2]         = useState("");
+  const [companyContact, setCompanyContact] = useState("");
+  const [workplace,      setWorkplace]      = useState("");
+  const [email,          setEmail]          = useState("");
+  const [emiratesId,     setEmiratesId]     = useState("");
+  const [nationality,    setNationality]    = useState("UAE");
+
+  // ── Step 2: Contract terms ───────────────────────────────────────────────────
+  const [propId,          setPropId]          = useState("");
+  const [unitId,          setUnitId]          = useState("");
+  const [subUnits,        setSubUnits]        = useState([]); // [{ unitId, unit, fee }]
+  const [leaseStart,      setLeaseStart]      = useState("");
+  const [leaseEnd,        setLeaseEnd]        = useState("");
+  const [leaseEndEdited,  setLeaseEndEdited]  = useState(false);
+  const [rent,            setRent]            = useState("");
+  const [rentEdited,      setRentEdited]      = useState(false);
+  const [chequeCount,     setChequeCount]     = useState(4);
+  const [graceDays,       setGraceDays]       = useState(5);
+  const [securityDeposit, setSecurityDeposit] = useState("5000");
+  const [depositTouched,  setDepositTouched]  = useState(false);
+  const [vatEnabled,      setVatEnabled]      = useState(true);
+  const [vatMode,         setVatMode]         = useState("included"); // "included" | "separate"
+  const [rentFreezeTo,    setRentFreezeTo]    = useState("");
+  const [companyCharges,  setCompanyCharges]  = useState([]); // [{ type: "commission", amount: 0, vatAmount: 0 }]
+  const [customAmounts,   setCustomAmounts]   = useState([]);
+  const [amountsEdited,   setAmountsEdited]   = useState(false);
+  
+  // ── Cheque Wizard State ──────────────────────────────────────────────────────
+  const [wizardRows, setWizardRows] = useState([]);
+  const [useWizard, setUseWizard]   = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+
+  // ── Step 3: Attestation ──────────────────────────────────────────────────────
+  const [contractNo,      setContractNo]      = useState("");
+  const [chequeNos,       setChequeNos]       = useState([]);
+  const [vatChequeNo,     setVatChequeNo]     = useState("");
+  const [depositChequeNo, setDepositChequeNo] = useState("");
+  const [attestFee,       setAttestFee]       = useState("");
+  const [attestDesc,      setAttestDesc]      = useState("Ejari attestation fee");
+
+  // IDs created in step 2, used when attesting in step 3
+  const createdTenantIdRef    = useRef(null);
+  const createdContractRef    = useRef(null);
+  const createdChequeIdsRef   = useRef([]);
+  const createdVatChequeIdRef = useRef(null);
+
+  // ── Derived ──────────────────────────────────────────────────────────────────
+  const selectedProp     = properties.find((p) => p.id === propId);
+  const allVacantInProp  = units.filter((u) => u.propId === propId && u.status === "Vacant");
+  const primaryVacant    = allVacantInProp; // for primary selector (no exclusion needed)
+  const selectedUnit     = units.find((u) => u.id === unitId);
+  const selectedSubUnitIds = new Set([unitId, ...subUnits.map((s) => s.unitId)]);
+
+  const totalRent      = (parseInt(rent) || 0) + subUnits.reduce((s, u) => s + (parseInt(u.fee) || 0), 0);
+  const vatAmt         = vatEnabled ? Math.round(totalRent * 0.05) : 0;
+
+  // ── Effects ──────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    setVatEnabled(tenantType === "Commercial" || tenantType === "Industrial");
+  }, [tenantType]);
+
+  useEffect(() => {
+    if (!depositTouched) {
+      setSecurityDeposit(tenantType === "Residential" ? "2000" : "5000");
+    }
+  }, [tenantType, depositTouched]);
+
+  useEffect(() => {
+    if (leaseStart) {
+      if (!leaseEndEdited) setLeaseEnd(addYears(leaseStart, 1));
+      setRentFreezeTo(addYears(leaseStart, 3));
+    }
+  }, [leaseStart, leaseEndEdited, addYears]);
+
+  useEffect(() => {
+    if (selectedUnit && !rentEdited && selectedUnit.expectedRent) {
+      setRent(String(selectedUnit.expectedRent));
+    }
+  }, [selectedUnit, rentEdited]);
+
+  useEffect(() => {
+    if (totalRent > 0 && chequeCount > 0 && !amountsEdited) {
+      const base  = Math.floor(totalRent / chequeCount);
+      const extra = totalRent - base * chequeCount;
+      setCustomAmounts(Array.from({ length: chequeCount }, (_, i) => (i === 0 ? base + extra : base)));
+    }
+  }, [chequeCount, totalRent, amountsEdited]);
+
+  // ── Schedule ──────────────────────────────────────────────────────────────────
+  const schedule = useMemo(() => {
+    if (!leaseStart || totalRent <= 0) return [];
+    return Array.from({ length: chequeCount }, (_, i) => ({
+      index:  i + 1,
+      // Use integer month calculation to avoid fractional month rounding issues
+      // Formula: round(i * 12 / chequeCount) for even distribution
+      due:    addMonths(leaseStart, Math.round(i * 12 / chequeCount)),
+      amount: customAmounts[i] ?? Math.round(totalRent / chequeCount),
+    }));
+  }, [leaseStart, totalRent, chequeCount, customAmounts]);
+
+  const scheduleTotal = customAmounts.reduce((s, a) => s + (parseInt(a) || 0), 0);
+  const scheduleValid = totalRent > 0 && scheduleTotal === totalRent;
+  
+  // Sync company charges with wizard when modal opens
+  useEffect(() => {
+    if (wizardOpen && useWizard) {
+      // Remove existing company charge rows
+      const nonCompanyRows = wizardRows.filter(r => !r.isCompanyCharge);
+      
+      // Add current company charges
+      const companyRows = companyCharges.map((charge, idx) => ({
+        id: `row_cc_${charge.id}`,
+        seq: nonCompanyRows.length + idx + 1,
+        type: charge.type,
+        label: charge.type === "commission" ? "Commission" 
+          : charge.type === "renewal" ? "Renewal Fee" 
+          : "Other Charge",
+        due: leaseStart || TODAY,
+        amount: charge.amount,
+        vatAmount: charge.vatAmount,
+        method: "cheque",
+        chequeNo: "",
+        tenantBank: "",
+        depositBank: "Company Account",
+        isCompanyCharge: true,
+      }));
+      
+      // Resequence all rows
+      const combined = nonCompanyRows.concat(companyRows).map((row, idx) => ({ ...row, seq: idx + 1 }));
+      setWizardRows(combined);
+    }
+  }, [wizardOpen, useWizard, companyCharges]);
+  
+  // Note: Wizard regeneration is now manual only (click "Regenerate" button)
+  // This prevents infinite loops and gives users control over when to regenerate
+  
+  // ── Cheque Wizard Helpers ────────────────────────────────────────────────────
+  const generateWizardRows = () => {
+    if (!leaseStart || totalRent <= 0) return;
+    
+    const rows = [];
+    const baseAmount = Math.floor(totalRent / chequeCount);
+    const extra = totalRent - baseAmount * chequeCount;
+    const defaultDepositBank = selectedProp?.bank || "";
+    
+    // Calculate VAT per the drawer's VAT settings
+    const getVatAmount = (amount, isCompanyCharge = false) => {
+      if (!vatEnabled) return 0;
+      // Company charges always have VAT if enabled
+      // Unit charges depend on vatMode
+      if (!isCompanyCharge && vatMode === "separate") return 0;
+      return Math.round(amount * 0.05);
+    };
+    
+    // Calculate total VAT to distribute
+    const totalVatAmount = vatEnabled && vatMode === "included" ? Math.round(totalRent * 0.05) : 0;
+    let vatDistributed = 0;
+    
+    // Generate rent cheques
+    for (let i = 0; i < chequeCount; i++) {
+      const amount = i === 0 ? baseAmount + extra : baseAmount;
+      
+      // Calculate VAT for this row
+      let vatAmt = 0;
+      if (vatEnabled && vatMode === "included") {
+        if (i === chequeCount - 1) {
+          // Last row gets the remainder to ensure total VAT matches
+          vatAmt = totalVatAmount - vatDistributed;
+        } else {
+          vatAmt = Math.round(amount * 0.05);
+          vatDistributed += vatAmt;
+        }
+      }
+      
+      rows.push({
+        id: `row_${i}`,
+        seq: i + 1,
+        type: vatEnabled && vatMode === "included" ? "installment+vat" : "installment",
+        label: vatEnabled && vatMode === "included" ? `Installment ${i + 1} + VAT` : `Installment ${i + 1}`,
+        // Use integer month calculation: round(i * 12 / chequeCount)
+        due: addMonths(leaseStart, Math.round(i * 12 / chequeCount)),
+        amount: amount,
+        vatAmount: vatAmt,
+        method: "cheque",
+        chequeNo: "",
+        tenantBank: "",
+        depositBank: defaultDepositBank,
+        isCompanyCharge: false,
+      });
+    }
+    
+    // Add security deposit row if applicable
+    const depositAmt = parseInt(securityDeposit) || 0;
+    if (depositAmt > 0) {
+      rows.push({
+        id: `row_deposit`,
+        seq: rows.length + 1,
+        type: "securityDeposit",
+        label: "Security Deposit",
+        due: leaseStart,
+        amount: depositAmt,
+        vatAmount: 0,
+        method: "cheque",
+        chequeNo: "",
+        tenantBank: "",
+        depositBank: defaultDepositBank,
+        isCompanyCharge: false,
+      });
+    }
+    
+    // Add company charges from Step 2
+    companyCharges.forEach((charge, idx) => {
+      const label = charge.type === "commission" ? "Commission" 
+        : charge.type === "renewal" ? "Renewal Fee" 
+        : "Other Charge";
+      rows.push({
+        id: `row_cc_${charge.id}`,
+        seq: rows.length + 1,
+        type: charge.type,
+        label: label,
+        due: leaseStart,
+        amount: charge.amount,
+        vatAmount: charge.vatAmount,
+        method: "cheque",
+        chequeNo: "",
+        tenantBank: "",
+        depositBank: "Company Account",
+        isCompanyCharge: true,
+      });
+    });
+    
+    // Add separate VAT row (when VAT is not included in installments)
+    // Note: Base is 0, VAT column contains the VAT amount for this separate VAT cheque
+    if (vatEnabled && vatMode === "separate" && vatAmt > 0) {
+      rows.push({
+        id: `row_vat_separate`,
+        seq: rows.length + 1,
+        type: "vat",
+        label: "VAT 5%",
+        due: leaseStart,
+        amount: 0,           // Base is 0 - this is a pure VAT cheque
+        vatAmount: vatAmt,   // VAT amount shown in VAT column
+        method: "cheque",
+        chequeNo: "",
+        tenantBank: "",
+        depositBank: defaultDepositBank,
+        isVatRow: true,
+      });
+    }
+    
+    setWizardRows(rows);
+    setUseWizard(true);
+  };
+  
+  const recalculateRemainingRows = (rows, changedIdx) => {
+    // Only recalculate for installment rows (rent-related)
+    const rentRows = rows.filter(r => r.type === "installment" || r.type === "installment+vat");
+    if (rentRows.length === 0) return rows;
+    
+    // Calculate remaining rent to distribute
+    const currentRentTotal = rentRows.reduce((s, r) => s + r.amount, 0);
+    const remainingRent = totalRent - currentRentTotal;
+    
+    // If totals don't match, adjust remaining rows proportionally
+    if (remainingRent !== 0 && changedIdx < rentRows.length - 1) {
+      const remainingRowCount = rentRows.length - changedIdx - 1;
+      // Use proper division and track remainder
+      const baseAdjustment = Math.floor(remainingRent / remainingRowCount);
+      const remainder = remainingRent - (baseAdjustment * remainingRowCount);
+      
+      let rowsAdjusted = [...rows];
+      let adjustmentApplied = 0;
+      
+      // Calculate total VAT to maintain (extract from gross for included mode)
+      const totalVatToDistribute = vatEnabled && vatMode === "included" 
+        ? Math.round(totalRent - totalRent / 1.05) 
+        : 0;
+      
+      for (let i = changedIdx + 1; i < rows.length && adjustmentApplied < remainingRowCount; i++) {
+        if (rowsAdjusted[i].type === "installment" || rowsAdjusted[i].type === "installment+vat") {
+          // Distribute remainder: first 'remainder' rows get 1 extra
+          const extra = adjustmentApplied < Math.abs(remainder) ? Math.sign(remainder) : 0;
+          const newAmount = Math.max(0, rowsAdjusted[i].amount + baseAdjustment + extra);
+          rowsAdjusted[i] = { 
+            ...rowsAdjusted[i], 
+            amount: newAmount,
+            vatAmount: 0 // Will be recalculated after all adjustments
+          };
+          adjustmentApplied++;
+        }
+      }
+      
+      // Redistribute VAT to ensure total matches expected
+      if (totalVatToDistribute > 0) {
+        const rentRowIndices = [];
+        for (let i = 0; i < rowsAdjusted.length; i++) {
+          if (rowsAdjusted[i].type === "installment" || rowsAdjusted[i].type === "installment+vat") {
+            rentRowIndices.push(i);
+          }
+        }
+        
+        let vatDistributed = 0;
+        for (let i = 0; i < rentRowIndices.length; i++) {
+          const idx = rentRowIndices[i];
+          if (i === rentRowIndices.length - 1) {
+            // Last row gets remainder to ensure exact total
+            rowsAdjusted[idx].vatAmount = totalVatToDistribute - vatDistributed;
+          } else {
+            // Extract VAT from gross amount for included mode
+            const amount = rowsAdjusted[idx].amount;
+            const rowVat = Math.round(amount - amount / 1.05);
+            rowsAdjusted[idx].vatAmount = rowVat;
+            vatDistributed += rowVat;
+          }
+        }
+      }
+      
+      return rowsAdjusted;
+    }
+    return rows;
+  };
+
+  const applyRowUpdatesAndRecalculate = (row, updates) => {
+    const updatedRow = { ...row, ...updates };
+    
+    // Recalculate VAT based on payment type
+    if (updates.amount !== undefined || updates.type !== undefined) {
+      const isCompanyCharge = ["commission", "renewal", "other"].includes(updatedRow.type);
+      const isVatExempt = ["securityDeposit", "vat"].includes(updatedRow.type);
+      const isInstallmentWithVat = updatedRow.type === "installment+vat";
+      const shouldApplyVat = vatEnabled && !isVatExempt && (isCompanyCharge || isInstallmentWithVat);
+      
+      if (shouldApplyVat) {
+        const amount = parseInt(updatedRow.amount) || 0;
+        if (isInstallmentWithVat && vatMode === "included") {
+          updatedRow.vatAmount = Math.round(amount - amount / 1.05);
+        } else {
+          updatedRow.vatAmount = Math.round(amount * 0.05);
+        }
+      } else {
+        updatedRow.vatAmount = 0;
+      }
+      updatedRow.isCompanyCharge = isCompanyCharge;
+    }
+    
+    return updatedRow;
+  };
+
+  const updateWizardRow = (id, field, value) => {
+    setWizardRows(prev => {
+      const changedIdx = prev.findIndex(r => r.id === id);
+      let updated = prev.map(row => {
+        if (row.id !== id) return row;
+        return applyRowUpdatesAndRecalculate(row, { [field]: value });
+      });
+      
+      // Recalculate remaining rows if amount changed for an installment
+      if (field === "amount" && (prev[changedIdx]?.type === "installment" || prev[changedIdx]?.type === "installment+vat")) {
+        updated = recalculateRemainingRows(updated, changedIdx);
+      }
+      
+      // Redistribute VAT across all installment rows to ensure total matches expected
+      if (vatEnabled && vatMode === "included") {
+        const totalVatToDistribute = Math.round(totalRent * 0.05);
+        const rentRowIndices = [];
+        for (let i = 0; i < updated.length; i++) {
+          if (updated[i].type === "installment" || updated[i].type === "installment+vat") {
+            rentRowIndices.push(i);
+          }
+        }
+        
+        if (rentRowIndices.length > 0) {
+          let vatDistributed = 0;
+          for (let i = 0; i < rentRowIndices.length; i++) {
+            const idx = rentRowIndices[i];
+            if (i === rentRowIndices.length - 1) {
+              updated[idx].vatAmount = totalVatToDistribute - vatDistributed;
+            } else {
+              const rowVat = Math.round(updated[idx].amount * 0.05);
+              updated[idx].vatAmount = rowVat;
+              vatDistributed += rowVat;
+            }
+          }
+        }
+      }
+      
+      return updated;
+    });
+  };
+  
+  // Batch update multiple fields in a single state update (prevents multiple re-renders)
+  const updateWizardRowBatch = (id, updates) => {
+    setWizardRows(prev => {
+      const changedIdx = prev.findIndex(r => r.id === id);
+      let updated = prev.map(row => {
+        if (row.id !== id) return row;
+        return applyRowUpdatesAndRecalculate(row, updates);
+      });
+      
+      // Recalculate remaining rows if amount changed for an installment
+      if (updates.amount !== undefined && (prev[changedIdx]?.type === "installment" || prev[changedIdx]?.type === "installment+vat")) {
+        updated = recalculateRemainingRows(updated, changedIdx);
+      }
+      
+      // Redistribute VAT across all installment rows to ensure total matches expected
+      if (vatEnabled && vatMode === "included") {
+        const totalVatToDistribute = Math.round(totalRent * 0.05);
+        const rentRowIndices = [];
+        for (let i = 0; i < updated.length; i++) {
+          if (updated[i].type === "installment" || updated[i].type === "installment+vat") {
+            rentRowIndices.push(i);
+          }
+        }
+        
+        if (rentRowIndices.length > 0) {
+          let vatDistributed = 0;
+          for (let i = 0; i < rentRowIndices.length; i++) {
+            const idx = rentRowIndices[i];
+            if (i === rentRowIndices.length - 1) {
+              updated[idx].vatAmount = totalVatToDistribute - vatDistributed;
+            } else {
+              const rowVat = Math.round(updated[idx].amount * 0.05);
+              updated[idx].vatAmount = rowVat;
+              vatDistributed += rowVat;
+            }
+          }
+        }
+      }
+      
+      return updated;
+    });
+  };
+  
+  const addWizardRow = () => {
+    const defaultDepositBank = selectedProp?.bank || "";
+    setWizardRows(prev => [...prev, {
+      id: `row_custom_${Date.now()}`,
+      seq: prev.length + 1,
+      type: "custom",
+      label: "Custom Payment",
+      due: leaseStart || TODAY,
+      amount: 0,
+      vatAmount: 0,
+      method: "cheque",
+      chequeNo: "",
+      tenantBank: "",
+      depositBank: defaultDepositBank,
+      isCompanyCharge: false,
+    }]);
+  };
+  
+  const removeWizardRow = (id) => {
+    setWizardRows(prev => resequenceRows(prev.filter(row => row.id !== id)));
+  };
+  
+  const toggleVatForRow = (id) => {
+    setWizardRows(prev => prev.map(row => {
+      if (row.id !== id) return row;
+      const isCompanyCharge = row.isCompanyCharge || ["commission", "renewal", "other"].includes(row.type);
+      const currentlyHasVat = row.vatAmount > 0;
+      const newVatAmount = !currentlyHasVat && vatEnabled ? Math.round(row.amount * 0.05) : 0;
+      return {
+        ...row,
+        vatAmount: newVatAmount,
+      };
+    }));
+  };
+  
+  const wizardTotals = useMemo(() => {
+    // Unit-related totals (for owners/bank reps)
+    const rentTotal = wizardRows
+      .filter(r => r.type === "installment" || r.type === "installment+vat")
+      .reduce((s, r) => s + r.amount, 0);
+    const unitVatTotal = wizardRows
+      .filter(r => r.type === "installment" || r.type === "installment+vat" || r.type === "securityDeposit" || r.type === "vat")
+      .reduce((s, r) => s + r.vatAmount + (r.type === "vat" ? r.amount : 0), 0);
+    const depositTotal = wizardRows
+      .filter(r => r.type === "securityDeposit")
+      .reduce((s, r) => s + r.amount, 0);
+    
+    // Company totals (separate from unit)
+    const companyIncomeTotal = wizardRows
+      .filter(r => r.type === "commission" || r.type === "renewal" || r.type === "other")
+      .reduce((s, r) => s + r.amount, 0);
+    const companyVatTotal = wizardRows
+      .filter(r => r.type === "commission" || r.type === "renewal" || r.type === "other")
+      .reduce((s, r) => s + r.vatAmount, 0);
+    
+    // Calculate subtotals for each entity
+    // Note: rentTotal already includes VAT in "included" mode, so don't add unitVatTotal again
+    const unitTotal = vatMode === "included" 
+      ? rentTotal + depositTotal  // VAT already included in rentTotal
+      : rentTotal + unitVatTotal + depositTotal;  // VAT is separate
+    const companyTotal = companyIncomeTotal + companyVatTotal;
+    
+    // Grand total (everything)
+    const grandTotal = unitTotal + companyTotal;
+    
+    return { 
+      rentTotal, 
+      unitVatTotal, 
+      depositTotal, 
+      companyIncomeTotal, 
+      companyVatTotal,
+      unitTotal,
+      companyTotal,
+      grandTotal 
+    };
+  }, [wizardRows]);
+  
+  const wizardBalanced = wizardTotals.rentTotal === totalRent;
+  
+  // Comprehensive wizard validation - all fields must be balanced
+  const getWizardValidationErrors = () => {
+    const errors = [];
+    
+    // 1. Rent installments must equal annual rent
+    if (wizardTotals.rentTotal !== totalRent) {
+      errors.push(`Rent payments (${fmt(wizardTotals.rentTotal)}) ≠ Annual rent (${fmt(totalRent)})`);
+    }
+    
+    // 2. Security deposit must match the settings
+    const depositFromSettings = parseInt(securityDeposit) || 0;
+    if (depositFromSettings > 0 && wizardTotals.depositTotal !== depositFromSettings) {
+      errors.push(`Deposit amount (${fmt(wizardTotals.depositTotal)}) ≠ Security deposit setting (${fmt(depositFromSettings)})`);
+    }
+    
+    // 3. All rows must have valid amounts (> 0)
+    const invalidAmountRows = wizardRows.filter(r => r.amount <= 0);
+    if (invalidAmountRows.length > 0) {
+      errors.push(`${invalidAmountRows.length} payment(s) have zero or negative amounts`);
+    }
+    
+    // 4. All rows must have due dates
+    const missingDateRows = wizardRows.filter(r => !r.due);
+    if (missingDateRows.length > 0) {
+      errors.push(`${missingDateRows.length} payment(s) missing due dates`);
+    }
+    
+    // 5. VAT on installments must be consistent with type
+    const inconsistentVatRows = wizardRows.filter(r => {
+      // Only check installment rows
+      if (!["installment", "installment+vat"].includes(r.type)) return false;
+      
+      const expectedVat = vatEnabled && (r.type === "installment+vat" || vatMode === "included") 
+        ? Math.round(r.amount * 0.05) 
+        : 0;
+      
+      // Allow small rounding differences (±1) and explicit zero
+      const vatDiff = Math.abs(r.vatAmount - expectedVat);
+      return vatDiff > 1 && r.vatAmount !== 0;
+    });
+    if (inconsistentVatRows.length > 0) {
+      errors.push(`${inconsistentVatRows.length} installment(s) have inconsistent VAT`);
+    }
+    
+    // 6. Total VAT across installments must equal expected VAT
+    if (vatEnabled && vatMode === "included") {
+      // For included mode: VAT is 5% of the net rent amount
+      // The wizard generates VAT as 5% of base amount, so expected = 5% of totalRent
+      const expectedTotalVat = Math.round(totalRent * 0.05);
+      const actualTotalVat = wizardRows
+        .filter(r => r.type === "installment+vat")
+        .reduce((s, r) => s + r.vatAmount, 0);
+      
+      // Allow small rounding differences (±1 per cheque)
+      const vatDiff = Math.abs(actualTotalVat - expectedTotalVat);
+      const chequeCount = wizardRows.filter(r => r.type === "installment+vat").length;
+      if (vatDiff > chequeCount) {
+        errors.push(`Total VAT (${fmt(actualTotalVat)}) ≠ Expected (${fmt(expectedTotalVat)}) — adjust last installment VAT`);
+      }
+    }
+    
+    return errors;
+  };
+  
+  const wizardValid = getWizardValidationErrors().length === 0;
+  
+  // Get unique tenant banks for autocomplete
+  const tenantBankOptions = useMemo(() => {
+    const banks = new Set();
+    cheques.forEach(c => { if (c.tenantBank) banks.add(c.tenantBank); });
+    wizardRows.forEach(r => { if (r.tenantBank) banks.add(r.tenantBank); });
+    return Array.from(banks).sort();
+  }, [cheques, wizardRows]);
+  
+  // Resequence rows after reordering
+  const resequenceRows = (rows) => {
+    return rows.map((row, idx) => ({ ...row, seq: idx + 1 }));
+  };
+
+  // ── Validation ────────────────────────────────────────────────────────────────
+  const validateStep1 = () => {
+    if (!name.trim())                          { setError("Tenant name is required."); return false; }
+    if (!phone.trim() || phone === "+971 ")    { setError("Phone number is required."); return false; }
+    if (phone.trim().replace(/\s/g, "").length < 10) { setError("Phone number appears too short."); return false; }
+    if (!email.trim() || !email.includes("@")) { setError("Valid email is required."); return false; }
+    if (emiratesId && !/^784-\d{4}-\d{7}-\d$/.test(emiratesId.trim())) {
+      setError("Emirates ID must be in format 784-XXXX-XXXXXXX-X.");
+      return false;
+    }
+    return true;
+  };
+
+  const validateStep2 = () => {
+    if (!propId)                      { setError("Please select a property."); return false; }
+    if (!unitId)                      { setError("Please select a unit."); return false; }
+    if (!leaseStart)                  { setError("Lease start date is required."); return false; }
+    if (!leaseEnd)                    { setError("Lease end date is required."); return false; }
+    if (leaseEnd <= leaseStart)       { setError("Lease end must be after start."); return false; }
+    if (!rent || parseInt(rent) <= 0) { setError("Annual rent is required."); return false; }
+    if (!scheduleValid)               { setError(`Cheque total (${fmt(scheduleTotal)}) must equal total rent (${fmt(totalRent)}).`); return false; }
+
+    // Check for overlapping contracts on this unit
+    const overlapping = contracts.find((c) =>
+      c.unitId === unitId &&
+      ["Active", "Pending"].includes(c.status) &&
+      !(c.leaseEnd < leaseStart || c.leaseStart > leaseEnd)
+    );
+    if (overlapping) {
+      setError(`Unit has an existing ${overlapping.status.toLowerCase()} contract (${overlapping.contractNo || overlapping.tenant}) from ${overlapping.leaseStart} to ${overlapping.leaseEnd}.`);
+      return false;
+    }
+
+    // Check for overlapping contracts on sub-units
+    for (const su of subUnits) {
+      if (!su.unitId) continue;
+      const subOverlap = contracts.find((c) =>
+        c.unitId === su.unitId &&
+        ["Active", "Pending"].includes(c.status) &&
+        !(c.leaseEnd < leaseStart || c.leaseStart > leaseEnd)
+      );
+      if (subOverlap) {
+        setError(`Sub-unit ${su.unit} has an existing ${subOverlap.status.toLowerCase()} contract (${subOverlap.contractNo || subOverlap.tenant}) from ${subOverlap.leaseStart} to ${subOverlap.leaseEnd}.`);
+        return false;
+      }
+    }
+
+    return true;
+  };
+
+  // ── Create lease → end of step 2 ─────────────────────────────────────────────
+  const handleCreate = () => {
+    setError("");
+    if (!validateStep2()) return;
+
+    const today     = new Date();
+    const dateLabel = today.toLocaleDateString("en-AE", { day: "numeric", month: "short", year: "numeric" });
+
+    const tenantId   = `t_${crypto.randomUUID()}`;
+    const contractId = `ct_${crypto.randomUUID()}`;
+    createdTenantIdRef.current = tenantId;
+
+    const freqLabel = chequeCount === 12 ? "monthly" : chequeCount === 4 ? "quarterly"
+                    : chequeCount === 2  ? "biannual" : "annual";
+
+    addTenant({
+      id:             tenantId,
+      name:           name.trim(),
+      type:           tenantType,
+      phone,
+      phone2:         phone2.trim() || null,
+      companyContact: tenantType !== "Residential" ? companyContact.trim() || null : null,
+      workplace:      tenantType === "Residential"  ? workplace.trim()  || null : null,
+      email,
+      emiratesId,
+      nationality,
+      activeContractId: contractId,
+    });
+
+    const newContract = {
+      id:               contractId,
+      tenantId,
+      tenant:           name.trim(),
+      unit:             selectedUnit.no,
+      unitId,
+      prop:             selectedProp.name,
+      propId,
+      subUnits,
+      leaseStart,
+      leaseEnd,
+      status:           "Pending",
+      rent:             parseInt(rent),
+      totalRent,
+      chequeCount,
+      paymentFrequency: freqLabel,
+      gracePeriodDays:  graceDays,
+      securityDeposit:  parseInt(securityDeposit) || 0,
+      vatRate:          vatEnabled ? 5 : 0,
+      vatMode,
+      rentFreezeTo:     rentFreezeTo || null,
+      contractNo:       "",
+      attestedAt:       null,
+      depositStatus:    "Held",
+      depositDeductions:    [],
+      depositRefundedAmount: null,
+      depositSettledAt:     null,
+      history:          [`Lease created — ${dateLabel}`],
+    };
+    addContract(newContract);
+    createdContractRef.current = newContract;
+
+    // Build rent cheques from wizard or schedule
+    let chNo = nextChequeNo(cheques);
+    const chequeSource = useWizard && wizardRows.length > 0 ? wizardRows : schedule.map((s, i) => ({
+      type: vatEnabled && vatMode === "included" ? "installment+vat" : "installment",
+      due: s.due,
+      amount: customAmounts[i] ?? s.amount,
+      vatAmount: vatEnabled && vatMode === "included" ? Math.round((customAmounts[i] ?? s.amount) * 0.05) : 0,
+      hasVat: vatEnabled && vatMode === "included",
+    }));
+    
+    const rentCheques = chequeSource
+      .filter((s) => s.type !== "securityDeposit") // Security deposits handled separately
+      .map((s, idx) => ({
+        id:           `c_${crypto.randomUUID()}`,
+        contractId,
+        tenant:       name.trim(),
+        unit:         selectedUnit.no,
+        prop:         selectedProp.name,
+        amount:       s.amount,
+        vatAmount:    s.vatAmount || 0,
+        totalWithVat: s.amount + (s.vatAmount || 0),
+        due:          s.due,
+        bank:         useWizard ? (s.depositBank || selectedProp.bank) : selectedProp.bank,
+        no:           `CH-${chNo++}`,
+        status:       "Upcoming",
+        bounceCount:  0,
+        penalty:      0,
+        penaltyWaived: false,
+        history:      [`Lease created — due ${s.due}`],
+        paymentMethod: useWizard ? s.method : "cheque",
+        isCompanyCharge: s.isCompanyCharge || false,
+      }));
+    createdChequeIdsRef.current = rentCheques.map((c) => c.id);
+    setChequeNos(rentCheques.map(() => ""));
+
+    // Build VAT cheque (separate mode)
+    const allNewCheques = [...rentCheques];
+    createdVatChequeIdRef.current = null;
+    if (vatEnabled && vatMode === "separate" && vatAmt > 0) {
+      const vatId = `c_vat_${crypto.randomUUID()}`;
+      createdVatChequeIdRef.current = vatId;
+      allNewCheques.push({
+        id:           vatId,
+        contractId,
+        tenant:       name.trim(),
+        unit:         selectedUnit.no,
+        prop:         selectedProp.name,
+        amount:       vatAmt,
+        vatAmount:    vatAmt,
+        totalWithVat: vatAmt,
+        due:          leaseStart,
+        bank:         selectedProp.bank,
+        no:           `CH-${chNo++}`,
+        status:       "Upcoming",
+        bounceCount:  0,
+        penalty:      0,
+        penaltyWaived: false,
+        isVatCheque:  true,
+        history:      [`VAT cheque — ${dateLabel}`],
+      });
+    }
+
+    setCheques((cs) => [...cs, ...allNewCheques]);
+
+    // Mark units as Pending
+    const pendingIds = new Set([unitId, ...subUnits.map((s) => s.unitId)]);
+    setUnits((us) => us.map((u) => {
+      if (!pendingIds.has(u.id)) return u;
+      const fee = u.id === unitId ? parseInt(rent) : (subUnits.find((s) => s.unitId === u.id)?.fee || 0);
+      return { ...u, status: "Pending", tenantId, tenant: name.trim(),
+               actualRent: parseInt(fee), expectedRent: u.expectedRent };
+    }));
+
+    setStep(3);
+  };
+
+  // ── Attest lease → end of step 3 ─────────────────────────────────────────────
+  const handleAttest = () => {
+    setError("");
+    if (!contractNo.trim())               { setError("Tenancy contract number is required."); return; }
+    if (parseInt(securityDeposit) > 0 && !depositChequeNo.trim()) {
+      setError("Security deposit cheque number is required."); return;
+    }
+    
+    // Only validate cheque numbers for cheques that are marked as collected
+    const collectedChequeIndices = chequeNos.map((n, i) => n.trim() ? i : -1).filter(i => i !== -1);
+    if (collectedChequeIndices.length === 0) {
+      setError("At least one rent cheque must be marked as collected with a cheque number."); return;
+    }
+    
+    // Validate that all collected cheques have proper numbers
+    const invalidCheques = collectedChequeIndices.filter(i => !chequeNos[i].trim());
+    if (invalidCheques.length > 0) {
+      setError(`Cheque ${invalidCheques.map(i => i + 1).join(", ")} is marked as collected but has no cheque number.`); 
+      return;
+    }
+    
+    if (vatEnabled && vatMode === "separate" && vatAmt > 0 && !vatChequeNo.trim()) {
+      setError("VAT cheque number is required."); return;
+    }
+
+    const today     = new Date();
+    const dateLabel = today.toLocaleDateString("en-AE", { day: "numeric", month: "short", year: "numeric" });
+    const tenantId  = createdTenantIdRef.current;
+
+    // Update rent cheques with real numbers + Collected (only for cheques that have numbers)
+    setCheques((cs) => cs.map((c) => {
+      const idx = createdChequeIdsRef.current.indexOf(c.id);
+      if (idx === -1) return c;
+      // Only mark as Collected if a cheque number was entered
+      const chequeNo = chequeNos[idx]?.trim();
+      if (!chequeNo) return c; // Skip cheques not marked as collected
+      return { ...c, no: chequeNo, status: "Collected",
+               history: [...(c.history || []), `Collected at attestation — ${dateLabel}`] };
+    }));
+
+    // Update VAT cheque
+    if (createdVatChequeIdRef.current && vatChequeNo.trim()) {
+      const vatId = createdVatChequeIdRef.current;
+      setCheques((cs) => cs.map((c) =>
+        c.id === vatId
+          ? { ...c, no: vatChequeNo.trim(), status: "Collected",
+              history: [...(c.history || []), `Collected at attestation — ${dateLabel}`] }
+          : c
+      ));
+    }
+
+    // Create security deposit cheque
+    if (parseInt(securityDeposit) > 0 && depositChequeNo.trim()) {
+      setCheques((cs) => [...cs, {
+        id:           `c_dep_${crypto.randomUUID()}`,
+        contractId:   createdContractRef.current?.id,
+        tenant:       name.trim(),
+        unit:         selectedUnit.no,
+        prop:         selectedProp.name,
+        amount:       parseInt(securityDeposit),
+        vatAmount:    0,
+        totalWithVat: parseInt(securityDeposit),
+        due:          leaseStart,
+        bank:         selectedProp.bank,
+        no:           depositChequeNo.trim(),
+        status:       "Collected",
+        bounceCount:  0,
+        penalty:      0,
+        penaltyWaived: false,
+        isDeposit:    true,
+        history:      [`Security deposit collected — ${dateLabel}`],
+      }]);
+    }
+
+    // Activate contract
+    updateContract({
+      ...createdContractRef.current,
+      status:     "Active",
+      contractNo: contractNo.trim(),
+      attestedAt: today.toISOString().split("T")[0],
+      history:    [...(createdContractRef.current?.history || []), `Attested (Ejari #${contractNo.trim()}) — ${dateLabel}`],
+    });
+
+    // Units → Occupied
+    const occupiedIds = new Set([unitId, ...subUnits.map((s) => s.unitId)]);
+    setUnits((us) => us.map((u) => occupiedIds.has(u.id) ? { ...u, status: "Occupied" } : u));
+
+    // Attestation expense
+    const fee = parseInt(attestFee) || 0;
+    if (fee > 0) {
+      addExpense({
+        id:          `exp_${crypto.randomUUID()}`,
+        type:        "Attestation",
+        description: attestDesc.trim() || "Ejari attestation fee",
+        amount:      fee,
+        propId,
+        prop:        selectedProp.name,
+        tenantId,
+        tenant:      name.trim(),
+        date:        today.toISOString().split("T")[0],
+      });
+    }
+
+    onClose();
+  };
+
+  // ── Sub-unit helpers ──────────────────────────────────────────────────────────
+  const addSubUnit    = () => setSubUnits((s) => [...s, { unitId: "", unit: "", fee: "" }]);
+  const removeSubUnit = (i) => setSubUnits((s) => s.filter((_, idx) => idx !== i));
+  const updateSubUnit = (i, field, val) =>
+    setSubUnits((s) => s.map((u, idx) => (idx !== i ? u : { ...u, [field]: val })));
+
+  const availableForSub = (curId) =>
+    allVacantInProp.filter((u) => u.id === curId || !selectedSubUnitIds.has(u.id));
+
+  const canAddMoreSubUnits = allVacantInProp.some((u) => !selectedSubUnitIds.has(u.id));
+
+  // ── Render ────────────────────────────────────────────────────────────────────
+  return (
+    <>
+    <Drawer
+      title="New Lease"
+      onClose={onClose}
+      headerExtra={
+        <div style={{ display: "flex", borderBottom: "1px solid var(--bd)" }}>
+          {["Tenant Info", "Contract Terms", "Attestation"].map((label, idx) => (
+            <div key={label}
+              style={{
+                flex: 1, textAlign: "center", padding: "8px 4px", fontSize: 11, fontWeight: 700,
+                color:        step === idx + 1 ? "var(--ac)" : step > idx + 1 ? "var(--tx2)" : "var(--tx3)",
+                borderBottom: step === idx + 1 ? "2px solid var(--ac)" : "2px solid transparent",
+                cursor:       idx + 1 < step ? "pointer" : "default",
+              }}
+              onClick={() => idx + 1 < step && setStep(idx + 1)}
+            >
+              {step > idx + 1 ? "✓ " : `${idx + 1}. `}{label}
+            </div>
+          ))}
+        </div>
+      }
+      footer={
+        <>
+          {step === 1 && (
+            <>
+              <button className="btn btn-p"
+                onClick={() => { setError(""); if (validateStep1()) setStep(2); }}>
+                Next: Contract Terms →
+              </button>
+              <button className="btn" onClick={onClose}>Cancel</button>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <button className="btn btn-p" onClick={handleCreate}
+                disabled={!unitId || !leaseStart || !leaseEnd || !rent || (useWizard ? !wizardValid : !scheduleValid)}>
+                Create Lease →
+              </button>
+              <button className="btn" onClick={() => { setError(""); setStep(1); }}>← Back</button>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <button className="btn btn-p" onClick={handleAttest}>
+                ✓ Complete Attestation & Mark Collected
+              </button>
+              <button className="btn" style={{ fontSize: 11 }} onClick={onClose}>
+                Skip — Complete Later
+              </button>
+            </>
+          )}
+        </>
+      }
+    >
+          {error && <div className="al al-r" style={{ marginBottom: 10 }}>{error}</div>}
+
+          {/* ── STEP 1 ────────────────────────────────────────────────────── */}
+          {step === 1 && (
+            <>
+              <Row label="Full Name / Company *">
+                <input className="form-in" placeholder="e.g. ABC Trading LLC"
+                  value={name} onChange={(e) => setName(sanitizeText(e.target.value))} />
+              </Row>
+              <Row label="Tenant Type">
+                <select className="form-in" value={tenantType} onChange={(e) => setTenantType(e.target.value)}>
+                  {TENANT_TYPES.map((t) => <option key={t}>{t}</option>)}
+                </select>
+              </Row>
+              <Row label="Phone *">
+                <input className="form-in" placeholder="+971 50 123 4567"
+                  value={phone} onChange={(e) => setPhone(sanitizePhone(e.target.value))} />
+              </Row>
+              <Row label="Phone 2 (optional)">
+                <input className="form-in" placeholder="+971 55 ..."
+                  value={phone2} onChange={(e) => setPhone2(sanitizePhone(e.target.value))} />
+              </Row>
+              {(tenantType === "Commercial" || tenantType === "Industrial") && (
+                <Row label="Contact Person">
+                  <input className="form-in" placeholder="e.g. Mohammed Al-Rashidi"
+                    value={companyContact} onChange={(e) => setCompanyContact(sanitizeText(e.target.value))} />
+                </Row>
+              )}
+              {tenantType === "Residential" && (
+                <Row label="Place of Work">
+                  <input className="form-in" placeholder="e.g. Dubai Municipality"
+                    value={workplace} onChange={(e) => setWorkplace(sanitizeText(e.target.value))} />
+                </Row>
+              )}
+              <Row label="Email *">
+                <input className="form-in" type="email" placeholder="accounts@company.ae"
+                  value={email} onChange={(e) => setEmail(sanitizeEmail(e.target.value))} />
+              </Row>
+              <Row label="Emirates ID">
+                <input className="form-in" placeholder="784-XXXX-XXXXXXX-X"
+                  value={emiratesId} onChange={(e) => setEmiratesId(sanitizeEmiratesId(e.target.value))} />
+              </Row>
+              <Row label="Nationality">
+                <input className="form-in" list="nat-list" placeholder="Type or select…"
+                  value={nationality} onChange={(e) => setNationality(sanitizeText(e.target.value))} />
+                <datalist id="nat-list">
+                  {NATIONALITIES.map((n) => <option key={n} value={n} />)}
+                </datalist>
+              </Row>
+            </>
+          )}
+
+          {/* ── STEP 2 ────────────────────────────────────────────────────── */}
+          {step === 2 && (
+            <>
+              <Row label="Property *">
+                <select className="form-in" value={propId}
+                  onChange={(e) => { setPropId(e.target.value); setUnitId(""); setSubUnits([]); }}>
+                  <option value="">— Select property —</option>
+                  {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </Row>
+
+              {propId && (
+                <Row label="Primary Unit *">
+                  {primaryVacant.length === 0
+                    ? <div style={{ fontSize: 11, color: "#DC2626", padding: "6px 0" }}>No vacant units.</div>
+                    : (
+                      <select className="form-in" value={unitId}
+                        onChange={(e) => { setUnitId(e.target.value); setRentEdited(false); }}>
+                        <option value="">— Select unit —</option>
+                        {primaryVacant.map((u) => (
+                          <option key={u.id} value={u.id}>{u.no} · {u.type} · {u.size.toLocaleString()} sqft</option>
+                        ))}
+                      </select>
+                    )
+                  }
+                </Row>
+              )}
+
+              {/* Sub-units */}
+              {unitId && (
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 6 }}>
+                    Sub-units (parking, storage, etc.)
+                  </div>
+                  {subUnits.map((su, i) => (
+                    <div key={i} style={{ display: "flex", gap: 6, marginBottom: 6, alignItems: "center" }}>
+                      <select className="form-in" style={{ flex: 2 }} value={su.unitId}
+                        onChange={(e) => {
+                          const u = units.find((u) => u.id === e.target.value);
+                          setSubUnits((s) => s.map((su, idx) => idx !== i ? su : { ...su, unitId: e.target.value, unit: u?.no || "" }));
+                        }}>
+                        <option value="">— Select unit —</option>
+                        {availableForSub(su.unitId).map((u) => (
+                          <option key={u.id} value={u.id}>{u.no} · {u.type}</option>
+                        ))}
+                      </select>
+                      <input className="form-in" type="number" placeholder="Fee (AED)" style={{ flex: 1 }}
+                        value={su.fee}
+                        onChange={(e) => { updateSubUnit(i, "fee", e.target.value); setAmountsEdited(false); }} />
+                      <button className="btn" style={{ fontSize: 11 }} onClick={() => removeSubUnit(i)}>✕</button>
+                    </div>
+                  ))}
+                  {canAddMoreSubUnits && (
+                    <button className="btn" style={{ fontSize: 11 }} onClick={addSubUnit}>＋ Add Sub-unit</button>
+                  )}
+                </div>
+              )}
+
+              {selectedProp && (
+                <div style={{ fontSize: 11, color: "var(--tx3)", marginBottom: 10 }}>
+                  Bank: <strong style={{ color: "var(--tx)" }}>{selectedProp.bank}</strong>
+                </div>
+              )}
+
+              {/* Dates */}
+              <div style={{ display: "flex", gap: 8 }}>
+                <div className="form-row" style={{ flex: 1 }}>
+                  <div className="form-lb">Lease Start *</div>
+                  <input className="form-in" type="date" value={leaseStart}
+                    onChange={(e) => { setLeaseStart(e.target.value); setLeaseEndEdited(false); }} />
+                </div>
+                <div className="form-row" style={{ flex: 1 }}>
+                  <div className="form-lb">Lease End *</div>
+                  <input className="form-in" type="date" value={leaseEnd}
+                    onChange={(e) => { setLeaseEnd(e.target.value); setLeaseEndEdited(true); }} />
+                </div>
+              </div>
+
+              {/* Expected rent + Annual rent */}
+              {selectedUnit?.expectedRent > 0 && (
+                <div style={{ fontSize: 11, color: "var(--tx3)", marginBottom: 4 }}>
+                  Expected rent: <strong style={{ color: "var(--tx)" }}>{fmt(selectedUnit.expectedRent)}</strong>
+                </div>
+              )}
+              <Row label="Annual Rent (AED) *">
+                <input className="form-in" type="number" placeholder="e.g. 120000" value={rent}
+                  onChange={(e) => { setRent(e.target.value); setRentEdited(true); setAmountsEdited(false); }} />
+              </Row>
+              {subUnits.some((s) => parseInt(s.fee) > 0) && (
+                <div style={{ fontSize: 11, color: "var(--tx3)", marginBottom: 6 }}>
+                  Primary: <strong>{fmt(parseInt(rent) || 0)}</strong>
+                  {" + Sub-units: "}<strong>{fmt(subUnits.reduce((s, u) => s + (parseInt(u.fee) || 0), 0))}</strong>
+                  {" = Total: "}<strong style={{ color: "var(--tx)" }}>{fmt(totalRent)}</strong>
+                </div>
+              )}
+
+              {/* Number of cheques */}
+              <Row label="Number of Cheques">
+                <div style={{ display: "flex", gap: 4 }}>
+                  {CHEQUE_COUNTS.map((n) => (
+                    <button key={n}
+                      className={`btn ${chequeCount === n ? "btn-p" : ""}`}
+                      style={{ fontSize: 11, padding: "4px 12px" }}
+                      onClick={() => { setChequeCount(n); setAmountsEdited(false); }}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </Row>
+
+              {/* Grace period - pre-lease booking period */}
+              <Row label="Booking Grace Period (days)" hint="Days before lease start for tenant to prepare move-in">
+                <input className="form-in" type="number" value={graceDays}
+                  onChange={(e) => setGraceDays(parseInt(e.target.value) || 0)} style={{ maxWidth: 80 }} />
+                {leaseStart && graceDays > 0 && (
+                  <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 3 }}>
+                    Unit secured from: <strong style={{ color: "var(--tx)" }}>{fmtDate(addDays(leaseStart, -graceDays))}</strong>
+                  </div>
+                )}
+              </Row>
+
+              {/* Security deposit */}
+              <Row label="Security Deposit (AED)"
+                hint={!depositTouched ? `Auto-filled for ${tenantType} tenants` : undefined}>
+                <input className="form-in" type="number" value={securityDeposit}
+                  onChange={(e) => { setSecurityDeposit(e.target.value); setDepositTouched(true); }} />
+              </Row>
+
+              {/* VAT */}
+              <Row label="VAT (5%)">
+                <VatBlock vatEnabled={vatEnabled} setVatEnabled={setVatEnabled}
+                  totalRent={totalRent} vatAmt={vatAmt} vatMode={vatMode} setVatMode={setVatMode}
+                  showAutoHint />
+              </Row>
+
+              {/* Rent freeze */}
+              <Row label="Rent Freeze Until" hint="Defaults to lease start + 3 years (first contract)">
+                <input className="form-in" type="date" value={rentFreezeTo}
+                  onChange={(e) => setRentFreezeTo(sanitizeText(e.target.value, 10))} />
+              </Row>
+
+              {/* Company Charges Section */}
+              <div style={{ marginTop: 14, padding: "12px 16px", background: "rgba(99,102,241,0.05)", border: "1px solid rgba(99,102,241,0.2)", borderRadius: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "#6366F1", textTransform: "uppercase", letterSpacing: ".06em" }}>
+                    Company Charges (Income)
+                  </div>
+                  <button className="btn" style={{ fontSize: 10, padding: "2px 8px" }} onClick={() => {
+                    const newCharge = { id: `cc_${Date.now()}`, type: "commission", amount: 0, vatAmount: 0 };
+                    setCompanyCharges([...companyCharges, newCharge]);
+                  }}>
+                    + Add
+                  </button>
+                </div>
+                
+                {companyCharges.length === 0 && (
+                  <div style={{ fontSize: 11, color: "var(--tx3)", fontStyle: "italic" }}>
+                    No company charges. Click + Add to add commission, renewal fees, etc.
+                  </div>
+                )}
+                
+                {companyCharges.map((charge, idx) => (
+                  <div key={charge.id} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+                    <select
+                      value={charge.type}
+                      onChange={(e) => {
+                        const updated = [...companyCharges];
+                        updated[idx].type = e.target.value;
+                        setCompanyCharges(updated);
+                      }}
+                      style={{ fontSize: 11, padding: "4px 8px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                    >
+                      <option value="commission">Commission</option>
+                      <option value="renewal">Renewal Fee</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <input
+                      type="number"
+                      placeholder="Amount"
+                      value={charge.amount || ""}
+                      onChange={(e) => {
+                        const updated = [...companyCharges];
+                        const amount = parseInt(e.target.value) || 0;
+                        updated[idx].amount = amount;
+                        updated[idx].vatAmount = vatEnabled ? Math.round(amount * 0.05) : 0;
+                        setCompanyCharges(updated);
+                      }}
+                      style={{ fontSize: 11, padding: "4px 8px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)", width: 100 }}
+                    />
+                    {vatEnabled && (
+                      <div style={{ fontSize: 10, color: "#D97706" }}>
+                        +VAT: {fmt(charge.vatAmount)}
+                      </div>
+                    )}
+                    <button 
+                      onClick={() => setCompanyCharges(companyCharges.filter((_, i) => i !== idx))}
+                      style={{ background: "none", border: "none", color: "#DC2626", cursor: "pointer", fontSize: 14 }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+                
+                {companyCharges.length > 0 && (
+                  <div style={{ display: "flex", gap: 16, fontSize: 11, marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(99,102,241,0.2)" }}>
+                    <span style={{ color: "var(--tx3)" }}>
+                      Total: <strong style={{ color: "#6366F1" }}>{fmt(companyCharges.reduce((s, c) => s + c.amount, 0))}</strong>
+                    </span>
+                    {vatEnabled && (
+                      <span style={{ color: "#D97706" }}>
+                        VAT: <strong>{fmt(companyCharges.reduce((s, c) => s + c.vatAmount, 0))}</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Cheque Schedule Wizard - Modal Version */}
+              {totalRent > 0 && leaseStart && (
+                <div style={{ marginTop: 14 }}>
+                  {/* Wizard Summary Header */}
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase", letterSpacing: ".06em" }}>
+                      Cheque Schedule
+                    </div>
+                    <button className="btn btn-p" style={{ fontSize: 11 }} onClick={() => { generateWizardRows(); setWizardOpen(true); }}>
+                      {useWizard ? "✓ Edit Schedule" : "⚡ Open Wizard"}
+                    </button>
+                  </div>
+
+                  {/* Wizard Inline Editor */}
+                  {useWizard && wizardRows.length > 0 && (
+                    <>
+                      {/* Action Buttons */}
+                      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                        <button className="btn btn-p" style={{ fontSize: 11 }} onClick={addWizardRow}>
+                          + Add Payment
+                        </button>
+                        <button className="btn" style={{ fontSize: 11 }} onClick={generateWizardRows}>
+                          ↺ Regenerate
+                        </button>
+                        <button className="btn" style={{ marginLeft: "auto", color: "#DC2626", fontSize: 11 }} onClick={() => { setWizardRows([]); setUseWizard(false); }}>
+                          Clear All
+                        </button>
+                      </div>
+
+                      {/* Wizard Full Table */}
+                      <div style={{ border: "1px solid var(--bd)", borderRadius: 8, overflow: "hidden" }}>
+                        {/* Table Header */}
+                        <div style={{
+                          display: "grid",
+                          gridTemplateColumns: "30px 90px 95px 65px 55px 65px 55px 80px 80px 80px 30px",
+                          gap: 3,
+                          padding: "8px 10px",
+                          background: "var(--sf2)",
+                          borderBottom: "1px solid var(--bd)",
+                          fontSize: 8,
+                          fontWeight: 700,
+                          color: "var(--tx3)",
+                          textTransform: "uppercase",
+                        }}>
+                          <div>#</div>
+                          <div>Type</div>
+                          <div>Due Date</div>
+                          <div style={{ textAlign: "right" }}>Base</div>
+                          <div style={{ textAlign: "right" }}>VAT</div>
+                          <div style={{ textAlign: "right" }}>Total</div>
+                          <div>Method</div>
+                          <div>Chq No.</div>
+                          <div>Tenant Bank</div>
+                          <div>Deposit To</div>
+                          <div></div>
+                        </div>
+
+                        {/* Table Rows */}
+                        {wizardRows.map((row, idx) => (
+                          <div key={row.id} style={{
+                            display: "grid",
+                            gridTemplateColumns: "30px 90px 95px 65px 55px 65px 55px 80px 80px 80px 30px",
+                            gap: 3,
+                            padding: "4px 10px",
+                            borderBottom: "1px solid var(--bd)",
+                            fontSize: 10,
+                            background: idx % 2 === 0 ? "transparent" : "var(--sf)",
+                            alignItems: "center",
+                          }}>
+                            {/* Sequence */}
+                            <div style={{ fontWeight: 700, color: "var(--ac)", fontSize: 11 }}>{row.seq}</div>
+
+                            {/* Payment Type */}
+                            <select
+                              value={row.type}
+                              onChange={(e) => {
+                                const newType = e.target.value;
+                                const label = newType === "installment" ? `Inst. ${row.seq}`
+                                  : newType === "installment+vat" ? `Inst. ${row.seq}+VAT`
+                                  : newType === "securityDeposit" ? "Deposit"
+                                  : newType === "commission" ? "Commission"
+                                  : newType === "renewal" ? "Renewal"
+                                  : newType === "other" ? "Others"
+                                  : newType === "vat" ? "VAT 5%"
+                                  : "Custom";
+                                const depositBank = ["commission", "renewal", "other"].includes(newType) 
+                                  ? "Company Account" 
+                                  : selectedProp?.bank || "";
+                                updateWizardRowBatch(row.id, { type: newType, label, depositBank });
+                              }}
+                              style={{ fontSize: 9, padding: "2px 3px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                            >
+                              <option value="installment">Installment</option>
+                              <option value="installment+vat">Inst. + VAT</option>
+                              <option value="securityDeposit">Deposit</option>
+                              <option value="vat">VAT</option>
+                              <option value="commission">Commission</option>
+                              <option value="renewal">Renewal</option>
+                              <option value="other">Others</option>
+                              <option value="custom">Custom</option>
+                            </select>
+
+                            {/* Due Date */}
+                            <input
+                              type="date"
+                              value={row.due}
+                              onChange={(e) => updateWizardRow(row.id, "due", e.target.value)}
+                              style={{ fontSize: 9, padding: "2px 3px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                            />
+
+                            {/* Base Amount */}
+                            <input
+                              type="number"
+                              value={row.amount || ""}
+                              disabled={row.type === "vat"}
+                              onChange={(e) => updateWizardRow(row.id, "amount", parseInt(e.target.value) || 0)}
+                              style={{ fontSize: 9, padding: "2px 3px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)", textAlign: "right", fontWeight: 600, opacity: row.type === "vat" ? 0.5 : 1 }}
+                            />
+
+                            {/* VAT Amount */}
+                            <input
+                              type="number"
+                              value={row.vatAmount || ""}
+                              disabled={row.type === "securityDeposit"}
+                              onChange={(e) => {
+                                const newVat = parseInt(e.target.value) || 0;
+                                if (newVat === 0 && row.type === "installment+vat") {
+                                  updateWizardRowBatch(row.id, { type: "installment", label: `Inst. ${row.seq}`, vatAmount: 0 });
+                                } else {
+                                  updateWizardRow(row.id, "vatAmount", newVat);
+                                }
+                              }}
+                              style={{ 
+                                fontSize: 9, 
+                                padding: "2px 3px", 
+                                border: "1px solid var(--bd)", 
+                                borderRadius: 4, 
+                                background: row.vatAmount > 0 ? "#FEF3C7" : "var(--sf2)", 
+                                textAlign: "right", 
+                                color: row.vatAmount > 0 ? "#D97706" : "var(--tx)",
+                                opacity: row.type === "securityDeposit" ? 0.5 : 1,
+                              }}
+                            />
+
+                            {/* Total */}
+                            <div style={{ textAlign: "right", fontWeight: 700, fontSize: 9 }}>
+                              {fmt(row.amount + row.vatAmount)}
+                            </div>
+
+                            {/* Payment Method */}
+                            <select
+                              value={row.method}
+                              onChange={(e) => updateWizardRow(row.id, "method", e.target.value)}
+                              style={{ fontSize: 9, padding: "2px 3px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                            >
+                              <option value="cheque">Cheque</option>
+                              <option value="cash">Cash</option>
+                              <option value="transfer">Transfer</option>
+                            </select>
+
+                            {/* Cheque Number */}
+                            <input
+                              type="text"
+                              value={row.chequeNo || ""}
+                              onChange={(e) => updateWizardRow(row.id, "chequeNo", sanitizeChequeNo(e.target.value))}
+                              placeholder="Optional"
+                              style={{ fontSize: 9, padding: "2px 3px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                            />
+
+                            {/* Tenant Bank */}
+                            <input
+                              type="text"
+                              value={row.tenantBank || ""}
+                              onChange={(e) => updateWizardRow(row.id, "tenantBank", sanitizeText(e.target.value))}
+                              placeholder="Bank name"
+                              list="tenantBanks"
+                              style={{ fontSize: 9, padding: "2px 3px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                            />
+
+                            {/* Deposit To */}
+                            <input
+                              type="text"
+                              value={row.depositBank || ""}
+                              onChange={(e) => updateWizardRow(row.id, "depositBank", sanitizeText(e.target.value))}
+                              placeholder="Bank"
+                              style={{ fontSize: 9, padding: "2px 3px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                            />
+
+                            {/* Remove Button */}
+                            <button 
+                              onClick={() => removeWizardRow(row.id)}
+                              style={{ background: "none", border: "none", color: "#DC2626", cursor: "pointer", fontSize: 14, padding: 0 }}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Tenant Bank Autocomplete */}
+                      <datalist id="tenantBanks">
+                        {tenantBankOptions.map((bank) => (
+                          <option key={bank} value={bank} />
+                        ))}
+                      </datalist>
+
+                      {/* Payment Summary */}
+                      <div style={{
+                        marginTop: 10,
+                        padding: "12px 16px",
+                        background: "var(--sf)",
+                        border: "1px solid var(--bd)",
+                        borderRadius: 8,
+                        fontSize: 12,
+                      }}>
+                        {/* Unit Section */}
+                        <div style={{ fontSize: 10, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase", marginBottom: 8 }}>
+                          Unit (Owner / Bank Rep)
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 24px", marginBottom: 12 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between" }}>
+                            <span style={{ color: "var(--tx3)" }}>Rent:</span>
+                            <span style={{ fontWeight: 700 }}>{fmt(wizardTotals.rentTotal)}</span>
+                          </div>
+                          <div style={{ display: "flex", justifyContent: "space-between" }}>
+                            <span style={{ color: "#D97706" }}>VAT:</span>
+                            <span style={{ fontWeight: 700, color: "#D97706" }}>{fmt(wizardTotals.unitVatTotal)}</span>
+                          </div>
+                          <div style={{ display: "flex", justifyContent: "space-between" }}>
+                            <span style={{ color: "#059669" }}>Deposit:</span>
+                            <span style={{ fontWeight: 700, color: "#059669" }}>{fmt(wizardTotals.depositTotal)}</span>
+                          </div>
+                          <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--bd)", paddingTop: 4, marginTop: 2 }}>
+                            <span style={{ fontWeight: 700, color: "var(--tx)" }}>Unit Total:</span>
+                            <span style={{ fontWeight: 800, color: "var(--tx)" }}>{fmt(wizardTotals.unitTotal)}</span>
+                          </div>
+                        </div>
+                        
+                        {/* Company Section */}
+                        {wizardTotals.companyTotal > 0 && (
+                          <>
+                            <div style={{ borderTop: "1px solid var(--bd)", paddingTop: 8, marginBottom: 8 }}>
+                              <div style={{ fontSize: 10, fontWeight: 700, color: "#6366F1", textTransform: "uppercase" }}>
+                                Company (Property Management)
+                              </div>
+                            </div>
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 24px", marginBottom: 12 }}>
+                              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                <span style={{ color: "#6366F1" }}>Income:</span>
+                                <span style={{ fontWeight: 700, color: "#6366F1" }}>{fmt(wizardTotals.companyIncomeTotal)}</span>
+                              </div>
+                              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                <span style={{ color: "#D97706" }}>VAT:</span>
+                                <span style={{ fontWeight: 700, color: "#D97706" }}>{fmt(wizardTotals.companyVatTotal)}</span>
+                              </div>
+                              <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid var(--bd)", paddingTop: 4, marginTop: 2, gridColumn: "1 / 3" }}>
+                                <span style={{ fontWeight: 700, color: "#6366F1" }}>Company Total:</span>
+                                <span style={{ fontWeight: 800, color: "#6366F1" }}>{fmt(wizardTotals.companyTotal)}</span>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                        
+                        {/* Grand Total */}
+                        <div style={{ borderTop: "2px solid var(--bd)", paddingTop: 10, marginTop: 4 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between" }}>
+                            <span style={{ fontWeight: 700, color: "var(--ac)" }}>Grand Total:</span>
+                            <span style={{ fontWeight: 800, color: "var(--ac)", fontSize: 14 }}>{fmt(wizardTotals.grandTotal)}</span>
+                          </div>
+                        </div>
+                      </div>
+                        
+                        {/* Validation Message */}
+                        {!wizardValid && getWizardValidationErrors().length > 0 && (
+                          <div style={{ marginTop: 10, padding: "8px 12px", background: "#FEF2F2", borderRadius: 6, color: "#DC2626", fontSize: 11, fontWeight: 600 }}>
+                            <div style={{ marginBottom: 4 }}>⚠ Issues to fix:</div>
+                            <ul style={{ margin: 0, paddingLeft: 16, fontSize: 10 }}>
+                              {getWizardValidationErrors().slice(0, 3).map((err, i) => (
+                                <li key={i}>{err}</li>
+                              ))}
+                              {getWizardValidationErrors().length > 3 && (
+                                <li>...and {getWizardValidationErrors().length - 3} more</li>
+                              )}
+                            </ul>
+                          </div>
+                        )}
+                        {wizardValid && wizardTotals.rentTotal > 0 && (
+                          <div style={{ marginTop: 10, padding: "8px 12px", background: "#ECFDF5", borderRadius: 6, color: "#059669", fontSize: 11, fontWeight: 600 }}>
+                            ✓ All fields balanced — Ready to proceed
+                          </div>
+                        )}
+                    </>
+                  )}
+
+                  {!useWizard && (
+                    <div style={{ padding: 20, textAlign: "center", color: "var(--tx3)", fontSize: 12, border: "1px dashed var(--bd)", borderRadius: 8 }}>
+                      Click "⚡ Generate Schedule" to create the payment schedule based on your settings.
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* ── STEP 3: ATTESTATION ─────────────────────────────────────────── */}
+          {step === 3 && (
+            <>
+              <div className="al al-i" style={{ marginBottom: 12, fontSize: 12 }}>
+                Lease created — unit is <strong>Pending</strong>. Enter the physical cheque numbers, confirm collection status, and complete
+                attestation to mark the unit <strong>Occupied</strong>.
+              </div>
+
+              <Row label="Tenancy Contract No. *" hint="Ejari or official contract number">
+                <input className="form-in" placeholder="e.g. EJARI-2025-XXXXXX"
+                  value={contractNo} onChange={(e) => setContractNo(sanitizeChequeNo(e.target.value))} />
+              </Row>
+
+              {/* Security deposit cheque */}
+              {parseInt(securityDeposit) > 0 && (
+                <Row label={`Deposit Cheque No. (${fmt(parseInt(securityDeposit))})`}>
+                  <input className="form-in" placeholder="Physical cheque number"
+                    value={depositChequeNo} onChange={(e) => setDepositChequeNo(sanitizeChequeNo(e.target.value))} />
+                </Row>
+              )}
+
+              {/* Rent cheque numbers with collection confirmation */}
+              <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase", letterSpacing: ".06em", margin: "10px 0 6px" }}>
+                Rent Cheques — Enter Details & Confirm Collection
+              </div>
+              
+              {/* Collection Summary Header */}
+              <div style={{ 
+                display: "flex", 
+                justifyContent: "space-between", 
+                alignItems: "center",
+                padding: "8px 10px", 
+                background: "var(--sf2)", 
+                borderRadius: "6px 6px 0 0",
+                border: "1px solid var(--bd)",
+                borderBottom: "none",
+                fontSize: 11
+              }}>
+                <span style={{ fontWeight: 700 }}>
+                  {chequeNos.filter(n => n.trim()).length} of {(useWizard ? wizardRows : schedule).length} payments ready
+                </span>
+                <label style={{ 
+                  display: "flex", 
+                  alignItems: "center", 
+                  gap: 6, 
+                  cursor: "pointer",
+                  fontWeight: 600,
+                  color: "var(--ac)"
+                }}>
+                  <input 
+                    type="checkbox" 
+                    checked={chequeNos.every(n => n.trim()) && chequeNos.length === (useWizard ? wizardRows : schedule).length}
+                    onChange={(e) => {
+                      const sourceLength = (useWizard ? wizardRows : schedule).length;
+                      if (e.target.checked) {
+                        setChequeNos(Array.from({ length: sourceLength }, (_, i) => chequeNos[i] || `PENDING-${i+1}`));
+                      } else {
+                        setChequeNos(Array.from({ length: sourceLength }, () => ""));
+                      }
+                    }}
+                  />
+                  Mark all as collected
+                </label>
+              </div>
+              <div style={{ border: "1px solid var(--bd)", borderRadius: "0 0 8px 8px", overflow: "hidden", marginBottom: 10 }}>
+                {(useWizard ? wizardRows : schedule).map((s, i) => {
+                  const isCollected = !!chequeNos[i]?.trim();
+                  const displayAmount = useWizard ? s.amount : s.amount;
+                  const displayVat = useWizard ? s.vatAmount : (vatEnabled && vatMode === "included" ? Math.round(s.amount * 0.05) : 0);
+                  const displayTotal = displayAmount + displayVat;
+                  const displayDue = useWizard ? s.due : s.due;
+                  const displayLabel = useWizard ? s.label : `Installment ${s.index}`;
+                  const rowKey = useWizard ? s.id : `sched_${s.index}`;
+                  
+                  return (
+                    <div key={rowKey} style={{
+                      display: "flex", alignItems: "center", gap: 8,
+                      padding: "8px 10px", borderBottom: "1px solid var(--bd)", fontSize: 12,
+                      background: isCollected ? "rgba(16,185,129,0.05)" : "transparent"
+                    }}>
+                      {/* Collection Checkbox */}
+                      <input 
+                        type="checkbox" 
+                        checked={isCollected}
+                        onChange={(e) => {
+                          const arr = [...chequeNos];
+                          if (e.target.checked) {
+                            arr[i] = arr[i] || `CHQ-${String(i+1).padStart(3, '0')}`;
+                          } else {
+                            arr[i] = "";
+                          }
+                          setChequeNos(arr);
+                        }}
+                        style={{ cursor: "pointer" }}
+                      />
+                      
+                      {/* Cheque Details */}
+                      <div style={{ flex: 1, color: "var(--tx3)", minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <span style={{ fontWeight: 700, color: "var(--tx)" }}>#{i + 1}</span>
+                          <span>·</span>
+                          <span style={{ fontSize: 10 }}>{displayLabel}</span>
+                          <span>·</span>
+                          <span>{displayDue}</span>
+                          <span>·</span>
+                          {displayVat > 0 ? (
+                            <>
+                              <strong style={{ color: "var(--tx)" }}>{fmt(displayAmount)}</strong>
+                              <span style={{ fontSize: 10, color: "#D97706" }}>
+                                + {fmt(displayVat)} VAT = {fmt(displayTotal)}
+                              </span>
+                            </>
+                          ) : (
+                            <strong style={{ color: "var(--tx)" }}>{fmt(displayAmount)}</strong>
+                          )}
+                          {useWizard && s.method && s.method !== "cheque" && (
+                            <span style={{ fontSize: 9, color: "#6366F1", background: "#E0E7FF", padding: "1px 4px", borderRadius: 3 }}>
+                              {s.method}
+                            </span>
+                          )}
+                          {isCollected && (
+                            <span style={{ 
+                              fontSize: 10, 
+                              color: "#10B981", 
+                              fontWeight: 700,
+                              background: "#D1FAE5",
+                              padding: "2px 6px",
+                              borderRadius: 4
+                            }}>
+                              ✓ Collected
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      
+                      {/* Cheque Number Input */}
+                      <input className="form-in"
+                        style={{ 
+                          width: 140, 
+                          padding: "4px 8px", 
+                          fontSize: 12,
+                          borderColor: isCollected ? "#10B981" : undefined,
+                          background: isCollected ? "#ECFDF5" : undefined
+                        }}
+                        placeholder={isCollected ? "Enter cheque #" : "Mark as collected"}
+                        value={chequeNos[i] || ""}
+                        disabled={!isCollected}
+                        onChange={(e) => {
+                          const arr = [...chequeNos];
+                          arr[i] = e.target.value;
+                          setChequeNos(arr);
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Separate VAT cheque number */}
+              {vatEnabled && vatMode === "separate" && vatAmt > 0 && (
+                <Row label={`VAT Cheque No. (${fmt(vatAmt)})`}>
+                  <input className="form-in" placeholder="Physical cheque number"
+                    value={vatChequeNo} onChange={(e) => setVatChequeNo(e.target.value)} />
+                </Row>
+              )}
+
+              {/* Grand total confirmation */}
+              <div style={{ fontSize: 11, color: "var(--tx3)", textAlign: "right", marginBottom: 10, lineHeight: 1.8 }}>
+                {vatEnabled && vatMode === "included"
+                  ? <>Rent+VAT: <strong style={{ color: "var(--tx)" }}>{fmt(scheduleTotal + vatAmt)}</strong></>
+                  : <>Rent: <strong style={{ color: "var(--tx)" }}>{fmt(scheduleTotal)}</strong></>
+                }
+                {vatEnabled && vatMode === "separate" && vatAmt > 0 && (
+                  <> · VAT: <strong style={{ color: "#D97706" }}>{fmt(vatAmt)}</strong></>
+                )}
+                {parseInt(securityDeposit) > 0 && (
+                  <> · Deposit: <strong style={{ color: "#059669" }}>{fmt(parseInt(securityDeposit))}</strong></>
+                )}
+                {" · "}
+                <strong style={{ color: "var(--ac)" }}>
+                  Grand Total: {fmt(scheduleTotal + vatAmt + (parseInt(securityDeposit) || 0))}
+                </strong>
+              </div>
+
+              {/* Attestation expense */}
+              <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase", letterSpacing: ".06em", margin: "12px 0 6px" }}>
+                Attestation Expense
+              </div>
+              <Row label="Amount (AED)">
+                <input className="form-in" type="number" placeholder="0"
+                  value={attestFee} onChange={(e) => setAttestFee(e.target.value)} />
+              </Row>
+              <Row label="Description">
+                <input className="form-in" value={attestDesc}
+                  onChange={(e) => setAttestDesc(sanitizeText(e.target.value, 500))} />
+              </Row>
+            </>
+          )}
+
+    </Drawer>
+    
+    {/* Wizard Modal Popup - Centered in viewport via Portal */}
+    {wizardOpen && createPortal(
+      <div style={{
+        position: "fixed",
+        top: 0, left: 0, right: 0, bottom: 0,
+        background: "rgba(0,0,0,0.6)",
+        zIndex: 99999,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "20px",
+      }} onClick={() => setWizardOpen(false)}>
+        <div style={{
+          background: "var(--bg)",
+          borderRadius: 12,
+          width: "100%",
+          maxWidth: 1000,
+          maxHeight: "calc(100vh - 40px)",
+          overflow: "auto",
+          boxShadow: "0 25px 80px rgba(0,0,0,0.4)",
+        }} onClick={(e) => e.stopPropagation()}>
+            {/* Modal Header */}
+            <div style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              padding: "16px 20px",
+              borderBottom: "1px solid var(--bd)",
+            }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Cheque Schedule Wizard</h3>
+                <p style={{ margin: "4px 0 0", fontSize: 11, color: "var(--tx3)" }}>
+                  Configure all payments for this lease
+                </p>
+              </div>
+              <button 
+                onClick={() => setWizardOpen(false)}
+                style={{ background: "none", border: "none", fontSize: 24, color: "var(--tx3)", cursor: "pointer", padding: "4px 8px" }}
+              >
+                ×
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: 20 }}>
+              {/* Action Buttons */}
+              <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+                <button className="btn btn-p" onClick={addWizardRow}>
+                  + Add Payment
+                </button>
+                <button className="btn" onClick={generateWizardRows}>
+                  ↺ Regenerate from Settings
+                </button>
+                <button className="btn" style={{ marginLeft: "auto", color: "#DC2626" }} onClick={() => { setWizardRows([]); setUseWizard(false); }}>
+                  Clear All
+                </button>
+              </div>
+
+              {/* Wizard Table */}
+              {wizardRows.length > 0 ? (
+                <>
+                  <div style={{ border: "1px solid var(--bd)", borderRadius: 8, overflow: "hidden" }}>
+                    {/* Table Header */}
+                    <div style={{
+                      display: "grid",
+                      gridTemplateColumns: "30px 100px 100px 70px 60px 70px 60px 90px 90px 90px 30px",
+                      gap: 3,
+                      padding: "8px 10px",
+                      background: "var(--sf2)",
+                      borderBottom: "1px solid var(--bd)",
+                      fontSize: 8,
+                      fontWeight: 700,
+                      color: "var(--tx3)",
+                      textTransform: "uppercase",
+                    }}>
+                      <div>#</div>
+                      <div>Type</div>
+                      <div>Due Date</div>
+                      <div style={{ textAlign: "right" }}>Base</div>
+                      <div style={{ textAlign: "right" }}>VAT</div>
+                      <div style={{ textAlign: "right" }}>Total</div>
+                      <div>Method</div>
+                      <div>Chq No.</div>
+                      <div>Tenant Bank</div>
+                      <div>Deposit To</div>
+                      <div></div>
+                    </div>
+
+                    {/* Table Rows */}
+                    {wizardRows.map((row, idx) => (
+                      <div key={row.id} style={{
+                        display: "grid",
+                        gridTemplateColumns: "30px 100px 100px 70px 60px 70px 60px 90px 90px 90px 30px",
+                        gap: 3,
+                        padding: "4px 10px",
+                        borderBottom: "1px solid var(--bd)",
+                        fontSize: 10,
+                        background: idx % 2 === 0 ? "transparent" : "var(--sf)",
+                        alignItems: "center",
+                      }}>
+                        {/* Sequence */}
+                        <div style={{ fontWeight: 700, color: "var(--ac)", fontSize: 13 }}>{row.seq}</div>
+
+                        {/* Payment Type */}
+                        <select
+                          value={row.type}
+                          onChange={(e) => {
+                            const newType = e.target.value;
+                            const label = newType === "installment" ? `Inst. ${row.seq}`
+                              : newType === "installment+vat" ? `Inst. ${row.seq}+VAT`
+                              : newType === "securityDeposit" ? "Deposit"
+                              : newType === "commission" ? "Commission"
+                              : newType === "renewal" ? "Renewal"
+                              : newType === "other" ? "Others"
+                              : newType === "vat" ? "VAT 5%"
+                              : "Custom";
+                            const depositBank = ["commission", "renewal", "other"].includes(newType) 
+                              ? "Company Account" 
+                              : selectedProp?.bank || "";
+                            updateWizardRowBatch(row.id, { type: newType, label, depositBank });
+                          }}
+                          style={{ fontSize: 10, padding: "3px 4px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                        >
+                          <option value="installment">Installment</option>
+                          <option value="installment+vat">Inst. + VAT</option>
+                          <option value="securityDeposit">Deposit</option>
+                          <option value="vat">VAT</option>
+                          <option value="commission">Commission</option>
+                          <option value="renewal">Renewal</option>
+                          <option value="other">Others</option>
+                          <option value="custom">Custom</option>
+                        </select>
+
+                        {/* Due Date */}
+                        <input
+                          type="date"
+                          value={row.due}
+                          onChange={(e) => updateWizardRow(row.id, "due", e.target.value)}
+                          style={{ fontSize: 10, padding: "3px 4px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                        />
+
+                        {/* Base Amount */}
+                        <input
+                          type="number"
+                          value={row.amount || ""}
+                          disabled={row.type === "vat"}
+                          onChange={(e) => updateWizardRow(row.id, "amount", parseInt(e.target.value) || 0)}
+                          style={{ fontSize: 10, padding: "3px 4px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)", textAlign: "right", fontWeight: 600, opacity: row.type === "vat" ? 0.5 : 1 }}
+                        />
+
+                        {/* VAT Amount */}
+                        <input
+                          type="number"
+                          value={row.vatAmount || ""}
+                          disabled={row.type === "securityDeposit"}
+                          onChange={(e) => {
+                            const newVat = parseInt(e.target.value) || 0;
+                            if (newVat === 0 && row.type === "installment+vat") {
+                              updateWizardRowBatch(row.id, { type: "installment", label: `Inst. ${row.seq}`, vatAmount: 0 });
+                            } else {
+                              updateWizardRow(row.id, "vatAmount", newVat);
+                            }
+                          }}
+                          style={{ 
+                            fontSize: 10, 
+                            padding: "3px 4px", 
+                            border: "1px solid var(--bd)", 
+                            borderRadius: 4, 
+                            background: row.vatAmount > 0 ? "#FEF3C7" : "var(--sf2)", 
+                            textAlign: "right", 
+                            color: row.vatAmount > 0 ? "#D97706" : "var(--tx)",
+                            opacity: row.type === "securityDeposit" ? 0.5 : 1,
+                          }}
+                        />
+
+                        {/* Total */}
+                        <div style={{ textAlign: "right", fontWeight: 700, fontSize: 10 }}>
+                          {fmt(row.amount + row.vatAmount)}
+                        </div>
+
+                        {/* Payment Method */}
+                        <select
+                          value={row.method}
+                          onChange={(e) => updateWizardRow(row.id, "method", e.target.value)}
+                          style={{ fontSize: 9, padding: "2px 3px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                        >
+                          <option value="cheque">Cheque</option>
+                          <option value="cash">Cash</option>
+                          <option value="transfer">Transfer</option>
+                        </select>
+
+                        {/* Cheque Number */}
+                        <input
+                          type="text"
+                          value={row.chequeNo || ""}
+                          onChange={(e) => updateWizardRow(row.id, "chequeNo", e.target.value)}
+                          placeholder="Optional"
+                          style={{ fontSize: 10, padding: "3px 4px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                        />
+
+                        {/* Tenant Bank */}
+                        <input
+                          type="text"
+                          value={row.tenantBank || ""}
+                          onChange={(e) => updateWizardRow(row.id, "tenantBank", e.target.value)}
+                          placeholder="Bank name"
+                          list="tenantBanks"
+                          style={{ fontSize: 10, padding: "3px 4px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                        />
+
+                        {/* Deposit To */}
+                        <input
+                          type="text"
+                          value={row.depositBank || ""}
+                          onChange={(e) => updateWizardRow(row.id, "depositBank", e.target.value)}
+                          placeholder="Bank"
+                          style={{ fontSize: 10, padding: "3px 4px", border: "1px solid var(--bd)", borderRadius: 4, background: "var(--sf2)" }}
+                        />
+
+                        {/* Remove Button */}
+                        <button 
+                          onClick={() => removeWizardRow(row.id)}
+                          style={{ background: "none", border: "none", color: "#DC2626", cursor: "pointer", fontSize: 16 }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Tenant Bank Autocomplete */}
+                  <datalist id="tenantBanks">
+                    {tenantBankOptions.map((bank) => (
+                      <option key={bank} value={bank} />
+                    ))}
+                  </datalist>
+
+                  {/* Payment Summary */}
+                  <div style={{ marginTop: 20, padding: 16, background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 8 }}>
+                    {/* Unit Section */}
+                    <div style={{ fontSize: 10, color: "var(--tx3)", textTransform: "uppercase", fontWeight: 700, marginBottom: 8 }}>
+                      Unit (Owner / Bank Rep)
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 12 }}>
+                      <div>
+                        <div style={{ fontSize: 10, color: "var(--tx3)", textTransform: "uppercase" }}>Rent</div>
+                        <div style={{ fontSize: 16, fontWeight: 700 }}>{fmt(wizardTotals.rentTotal)}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 10, color: "var(--tx3)", textTransform: "uppercase" }}>VAT</div>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: "#D97706" }}>{fmt(wizardTotals.unitVatTotal)}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 10, color: "var(--tx3)", textTransform: "uppercase" }}>Deposit</div>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: "#059669" }}>{fmt(wizardTotals.depositTotal)}</div>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: "var(--sf)", borderRadius: 6, marginBottom: 16 }}>
+                      <span style={{ fontWeight: 700, color: "var(--tx)" }}>Unit Total:</span>
+                      <span style={{ fontWeight: 800, color: "var(--tx)" }}>{fmt(wizardTotals.unitTotal)}</span>
+                    </div>
+                    
+                    {/* Company Section */}
+                    {(wizardTotals.companyTotal > 0) && (
+                      <>
+                        <div style={{ fontSize: 10, color: "#6366F1", textTransform: "uppercase", fontWeight: 700, marginBottom: 8, borderTop: "1px solid var(--bd)", paddingTop: 12 }}>
+                          Company (Property Management)
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12, marginBottom: 12 }}>
+                          <div>
+                            <div style={{ fontSize: 10, color: "var(--tx3)", textTransform: "uppercase" }}>Commission/Renewal/Others</div>
+                            <div style={{ fontSize: 16, fontWeight: 700, color: "#6366F1" }}>{fmt(wizardTotals.companyIncomeTotal)}</div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: 10, color: "var(--tx3)", textTransform: "uppercase" }}>VAT</div>
+                            <div style={{ fontSize: 16, fontWeight: 700, color: "#D97706" }}>{fmt(wizardTotals.companyVatTotal)}</div>
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: "#EEF2FF", borderRadius: 6, marginBottom: 16 }}>
+                          <span style={{ fontWeight: 700, color: "#6366F1" }}>Company Total:</span>
+                          <span style={{ fontWeight: 800, color: "#6366F1" }}>{fmt(wizardTotals.companyTotal)}</span>
+                        </div>
+                      </>
+                    )}
+                    
+                    {/* Grand Total */}
+                    <div style={{ borderTop: "2px solid var(--bd)", paddingTop: 16, marginTop: 8, textAlign: "center" }}>
+                      <div style={{ fontSize: 10, color: "var(--ac)", textTransform: "uppercase", fontWeight: 700 }}>Grand Total</div>
+                      <div style={{ fontSize: 24, fontWeight: 800, color: "var(--ac)" }}>{fmt(wizardTotals.grandTotal)}</div>
+                    </div>
+
+                    {/* Validation */}
+                    {!wizardValid ? (
+                      <div style={{ padding: "10px 14px", background: "#FEF2F2", borderRadius: 6, color: "#DC2626", fontSize: 11, fontWeight: 600 }}>
+                        <div style={{ marginBottom: 4 }}>⚠ Fix the following issues:</div>
+                        <ul style={{ margin: 0, paddingLeft: 16 }}>
+                          {getWizardValidationErrors().map((err, i) => (
+                            <li key={i}>{err}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <div style={{ padding: "10px 14px", background: "#ECFDF5", borderRadius: 6, color: "#059669", fontSize: 12, fontWeight: 600 }}>
+                        ✓ All fields are balanced and valid
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div style={{ textAlign: "center", padding: 40, color: "var(--tx3)" }}>
+                  No payments configured. Click "+ Add Payment" or "Regenerate from Settings"
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: 12,
+              padding: "16px 20px",
+              borderTop: "1px solid var(--bd)",
+            }}>
+              <button className="btn" onClick={() => setWizardOpen(false)}>
+                Cancel
+              </button>
+              <button 
+                className="btn btn-p" 
+                onClick={() => { setUseWizard(true); setWizardOpen(false); }}
+                disabled={!wizardValid}
+                title={!wizardValid ? "Fix validation errors before saving" : "Save schedule"}
+              >
+                Save Schedule
+              </button>
+            </div>
+          </div>
+        </div>,
+      document.body
+    )}
+    </>
+  );
+}

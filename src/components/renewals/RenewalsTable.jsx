@@ -1,4 +1,4 @@
-import { useState, useMemo }   from "react";
+import React, { useState, useMemo, useCallback }   from "react";
 import { Badge, SortTh, EmptyState } from "../ui/Badge";
 import { fmt }                 from "../../utils/format";
 import { daysUntil }           from "../../utils/dates";
@@ -14,6 +14,99 @@ const INTENT_STYLE = {
   Undecided: { color: "#6B7280", background: "var(--sf2)" },
 };
 
+/**
+ * Memoized row component for renewal display.
+ * Prevents unnecessary re-renders when other rows change.
+ */
+const RenewalRow = React.memo(function RenewalRow({ 
+  row, 
+  canAct, 
+  lastNotice, 
+  onSendNotice, 
+  onSendReminder, 
+  onRenewClick, 
+  onIntentChange 
+}) {
+  const { contract: c, tenant: t, daysLeft } = row;
+  const intent = c.intent || "Undecided";
+
+  return (
+    <tr>
+      <td>
+        <div className="td-m">{t.name}</div>
+      </td>
+      <td style={{ fontFamily: "monospace", fontSize: 12 }}>{c.unit}</td>
+      <td style={{ fontSize: 12 }}>{c.prop}</td>
+      <td>{c.leaseEnd}</td>
+      <td>
+        <span style={{
+          fontWeight: 800,
+          color: daysLeft < 30 ? "#DC2626" : daysLeft < 60 ? "#D97706" : "var(--tx2)"
+        }}>
+          {daysLeft}d
+        </span>
+      </td>
+      <td className="td-a">{fmt(c.rent)}</td>
+      <td>
+        {canAct ? (
+          <select
+            className="form-in"
+            style={{
+              fontSize: 11, padding: "2px 6px", height: 26,
+              fontWeight: 700, minWidth: 96,
+              ...INTENT_STYLE[intent],
+            }}
+            value={intent}
+            onChange={(e) => onIntentChange(c, e.target.value)}
+          >
+            {INTENT_OPTS.map((o) => <option key={o}>{o}</option>)}
+          </select>
+        ) : (
+          <span style={{ fontSize: 11, fontWeight: 700, ...INTENT_STYLE[intent], padding: "2px 8px", borderRadius: 4 }}>
+            {intent}
+          </span>
+        )}
+      </td>
+      <td><Badge s={c.status} /></td>
+      {canAct && (
+        <td>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
+            {!lastNotice ? (
+              <button
+                className="btn btn-p"
+                style={{ fontSize: 10, padding: "3px 8px" }}
+                onClick={() => onSendNotice(t, c)}
+              >
+                Send Notice
+              </button>
+            ) : (
+              <>
+                <span style={{ fontSize: 10, color: "#15803D", fontWeight: 700 }}>
+                  ✓ Notice Sent {lastNotice}
+                </span>
+                <button
+                  className="btn"
+                  style={{ fontSize: 10, padding: "2px 8px" }}
+                  onClick={() => onSendReminder(t, c)}
+                >
+                  Send Reminder
+                </button>
+              </>
+            )}
+            <button
+              className="btn btn-p"
+              style={{ fontSize: 10, padding: "3px 8px", background: "#16A34A", borderColor: "#16A34A" }}
+              onClick={() => onRenewClick(t, c)}
+            >
+              Renew Lease
+            </button>
+          </div>
+        </td>
+      )}
+    </tr>
+  );
+});
+
 export function RenewalsTable() {
   const { role, tenants, contracts, updateContract } = useApp();
   const [sort,         setSort]       = useState({ k: "leaseEnd", d: "asc" });
@@ -24,16 +117,22 @@ export function RenewalsTable() {
   const [renewWarn,    setRenewWarn]  = useState(null);  // { tenant, contract }
 
   // Contracts expiring within 90 days
-  const expiringContracts = contracts.filter(
-    (c) => c.status === "Active" && daysUntil(c.leaseEnd) <= 90
+  const expiringContracts = useMemo(() => 
+    contracts.filter(
+      (c) => c.status === "Active" && daysUntil(c.leaseEnd) <= 90
+    ),
+    [contracts]
   );
 
   // Enrich with tenant + daysLeft for sorting
-  const enriched = expiringContracts.map((c) => ({
-    contract: c,
-    tenant:   tenants.find((t) => t.id === c.tenantId),
-    daysLeft: daysUntil(c.leaseEnd),
-  })).filter((row) => row.tenant);
+  const enriched = useMemo(() => 
+    expiringContracts.map((c) => ({
+      contract: c,
+      tenant:   tenants.find((t) => t.id === c.tenantId),
+      daysLeft: daysUntil(c.leaseEnd),
+    })).filter((row) => row.tenant),
+    [expiringContracts, tenants]
+  );
 
   const sorted = useMemo(() =>
     [...enriched].sort((a, b) => {
@@ -48,25 +147,35 @@ export function RenewalsTable() {
     [enriched, sort]
   );
 
-  const noticeSentDate = (contract) => {
+  const noticeSentDate = useCallback((contract) => {
     const last = [...(contract.history || [])].reverse().find((h) => h.startsWith("Renewal notice sent"));
     return last ? last.replace("Renewal notice sent — ", "") : null;
-  };
+  }, []);
 
-  const handleRenewClick = (tenant, contract) => {
+  const handleRenewClick = useCallback((tenant, contract) => {
     // Soft-warning: if no notice has been sent, ask for confirmation
     if (!noticeSentDate(contract)) {
       setRenewWarn({ tenant, contract });
     } else {
       setRenewalFor({ tenant, contract });
     }
-  };
+  }, [noticeSentDate]);
 
-  const setIntent = (contract, intent) => {
+  const setIntent = useCallback((contract, intent) => {
     updateContract({ ...contract, intent });
-  };
+  }, [updateContract]);
 
-  const canAct = ["admin", "leasing", "manager"].includes(role);
+  const handleSendNotice = useCallback((tenant, contract) => {
+    setNoticeFor({ tenant, contract });
+    setNoticeType("renewal");
+  }, []);
+
+  const handleSendReminder = useCallback((tenant, contract) => {
+    setNoticeFor({ tenant, contract });
+    setNoticeType("reminder");
+  }, []);
+
+  const canAct = useMemo(() => ["admin", "leasing", "manager"].includes(role), [role]);
 
   return (
     <div className="card">
@@ -90,85 +199,18 @@ export function RenewalsTable() {
             </tr>
           </thead>
           <tbody>
-            {sorted.map(({ contract: c, tenant: t, daysLeft }) => {
-              const lastNotice = noticeSentDate(c);
-              const intent     = c.intent || "Undecided";
-              return (
-                <tr key={c.id}>
-                  <td>
-                    <div className="td-m">{t.name}</div>
-                  </td>
-                  <td style={{ fontFamily: "monospace", fontSize: 12 }}>{c.unit}</td>
-                  <td style={{ fontSize: 12 }}>{c.prop}</td>
-                  <td>{c.leaseEnd}</td>
-                  <td>
-                    <span style={{
-                      fontWeight: 800,
-                      color: daysLeft < 30 ? "#DC2626" : daysLeft < 60 ? "#D97706" : "var(--tx2)"
-                    }}>
-                      {daysLeft}d
-                    </span>
-                  </td>
-                  <td className="td-a">{fmt(c.rent)}</td>
-                  <td>
-                    {canAct ? (
-                      <select
-                        className="form-in"
-                        style={{
-                          fontSize: 11, padding: "2px 6px", height: 26,
-                          fontWeight: 700, minWidth: 96,
-                          ...INTENT_STYLE[intent],
-                        }}
-                        value={intent}
-                        onChange={(e) => setIntent(c, e.target.value)}
-                      >
-                        {INTENT_OPTS.map((o) => <option key={o}>{o}</option>)}
-                      </select>
-                    ) : (
-                      <span style={{ fontSize: 11, fontWeight: 700, ...INTENT_STYLE[intent], padding: "2px 8px", borderRadius: 4 }}>
-                        {intent}
-                      </span>
-                    )}
-                  </td>
-                  <td><Badge s={c.status} /></td>
-                  {canAct && (
-                    <td>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
-                        {!lastNotice ? (
-                          <button
-                            className="btn btn-p"
-                            style={{ fontSize: 10, padding: "3px 8px" }}
-                            onClick={() => { setNoticeFor({ tenant: t, contract: c }); setNoticeType("renewal"); }}
-                          >
-                            Send Notice
-                          </button>
-                        ) : (
-                          <>
-                            <span style={{ fontSize: 10, color: "#15803D", fontWeight: 700 }}>
-                              ✓ Notice Sent {lastNotice}
-                            </span>
-                            <button
-                              className="btn"
-                              style={{ fontSize: 10, padding: "2px 8px" }}
-                              onClick={() => { setNoticeFor({ tenant: t, contract: c }); setNoticeType("reminder"); }}
-                            >
-                              Send Reminder
-                            </button>
-                          </>
-                        )}
-                        <button
-                          className="btn btn-p"
-                          style={{ fontSize: 10, padding: "3px 8px", background: "#16A34A", borderColor: "#16A34A" }}
-                          onClick={() => handleRenewClick(t, c)}
-                        >
-                          Renew Lease
-                        </button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
+            {sorted.map((row) => (
+              <RenewalRow
+                key={row.contract.id}
+                row={row}
+                canAct={canAct}
+                lastNotice={noticeSentDate(row.contract)}
+                onSendNotice={handleSendNotice}
+                onSendReminder={handleSendReminder}
+                onRenewClick={handleRenewClick}
+                onIntentChange={setIntent}
+              />
+            ))}
           </tbody>
         </table>
         {expiringContracts.length === 0 && (
@@ -193,7 +235,7 @@ export function RenewalsTable() {
                 before processing the renewal.
               </div>
               <div style={{ fontSize: 12, color: "var(--tx3)" }}>
-                You can send a notice now, or proceed directly to the renewal wizard.
+                UAE tenancy law requires 90 days notice before renewal. Send the notice first, then return here to process the renewal.
               </div>
             </div>
             <div className="drw-ft">
@@ -206,15 +248,6 @@ export function RenewalsTable() {
                 }}
               >
                 Send Notice First
-              </button>
-              <button
-                className="btn"
-                onClick={() => {
-                  setRenewalFor({ tenant: renewWarn.tenant, contract: renewWarn.contract });
-                  setRenewWarn(null);
-                }}
-              >
-                Proceed Anyway
               </button>
               <button className="btn" onClick={() => setRenewWarn(null)}>Cancel</button>
             </div>

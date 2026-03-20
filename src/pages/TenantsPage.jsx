@@ -9,7 +9,7 @@ import { StatusButtonGroup }  from "../components/filters/StatusButtonGroup";
 import { TenantDrawer }       from "../components/tenants/TenantDrawer";
 
 export function TenantsPage() {
-  const { tenants, cheques, contracts, getActiveContract, role, comms, addComm } = useApp();
+  const { tenants, cheques, contracts, getActiveContract, getActiveContracts, role, comms, addComm } = useApp();
   const { navParam } = useNav();
   const [search,          setSearch]       = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -33,11 +33,12 @@ export function TenantsPage() {
   const STATUS_FILTERS = ["All", "Active", "Pending"];
 
   const list = tenants.filter((t) => {
-    const c = getActiveContract(t.id);
-    const matchSearch = !debouncedSearch || [t.name, c?.unit, c?.prop].some((v) =>
+    const cts = getActiveContracts(t.id);
+    const c   = cts[0];
+    const matchSearch = !debouncedSearch || [t.name, ...cts.map((x) => x.unit), ...cts.map((x) => x.prop)].some((v) =>
       v?.toLowerCase().includes(debouncedSearch.toLowerCase())
     );
-    const matchFilter = filter === "All" || c?.status === filter;
+    const matchFilter = filter === "All" || cts.some((x) => x.status === filter);
     return matchSearch && matchFilter;
   });
 
@@ -46,7 +47,7 @@ export function TenantsPage() {
       <div className="ph">
         <div className="ph-t">Tenants</div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div className="ph-s">Search by name, phone, or Emirates ID. Click a row to view lease and cheque history. · {tenants.length} total</div>
+          <div className="ph-s">Search by name or phone. Click a row to view lease and cheque history. · {tenants.length} total</div>
           {(role === "admin" || role === "leasing") && (
             <button className="btn btn-p" style={{ fontSize: 12 }} onClick={() => setShowNewLease(true)}>
               + New Lease
@@ -80,9 +81,14 @@ export function TenantsPage() {
         )}
 
         {list.map((t) => {
-          const c        = getActiveContract(t.id);
-          const daysLeft = daysUntil(c?.leaseEnd);
-          const urgency  = renewalUrgency(daysLeft);
+          const activeCts = getActiveContracts(t.id);
+          const c         = activeCts[0]; // first contract for lease end / status display
+          const daysLeft  = daysUntil(c?.leaseEnd);
+          const urgency   = renewalUrgency(daysLeft);
+
+          const unitLabel = activeCts.length > 1
+            ? `${activeCts.length} units · ${[...new Set(activeCts.map((x) => x.prop))].join(", ")}`
+            : [c?.unit, ...(c?.additionalUnitNames || []), ...(c?.subUnits?.map(s => s.unit) || [])].filter(Boolean).join(", ") + (c?.prop ? ` · ${c.prop}` : "") || "—";
 
           return (
             <div
@@ -102,9 +108,7 @@ export function TenantsPage() {
               {/* Main info */}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: "var(--tx)" }}>{t.name}</div>
-                <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 2 }}>
-                  {c?.unit ?? "—"} · {c?.prop ?? "—"}
-                </div>
+                <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 2 }}>{unitLabel}</div>
               </div>
 
               {/* Lease end + days */}
@@ -121,7 +125,7 @@ export function TenantsPage() {
 
               {/* Rent + status */}
               <div style={{ textAlign: "right", minWidth: 90 }}>
-                <div style={{ fontSize: 12, fontWeight: 800, color: "var(--tx)" }}>{fmt(c?.rent ?? 0)}/yr</div>
+                <div style={{ fontSize: 12, fontWeight: 800, color: "var(--tx)" }}>{fmt(c?.totalRent ?? c?.rent ?? 0)}/yr</div>
                 <Badge s={c?.status ?? "—"} />
               </div>
             </div>

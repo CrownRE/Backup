@@ -16,7 +16,7 @@ export function OwnerDashboard() {
   const currentRoleData = ROLES.find((r) => r.id === role);
   const OWNER_NAME      = ownerName || currentRoleData?.user || "";
 
-  const { myProps, myT, pending, myVal, clearedIncome, pendingClearance, awaitingConfirmation } = useMemo(() => {
+  const { myProps, myT, pending, myVal, clearedIncome, pendingClearance, awaitingConfirmation, awaitingAmount } = useMemo(() => {
     const myProps    = filterPropertiesForOwner(properties, OWNER_NAME);
     const propNames  = new Set(myProps.map((p) => p.name));
     const myT        = transfers.filter((t) => t.from === OWNER_NAME);
@@ -44,7 +44,14 @@ export function OwnerDashboard() {
       (c) => c.status === "Verified" && propNames.has(c.prop)
     );
 
-    return { myProps, myT, pending, myVal, clearedIncome, pendingClearance, awaitingConfirmation };
+    // M1: sum Verified cheques (awaiting confirmation) weighted by ownership stake
+    const awaitingAmount = awaitingConfirmation.reduce((s, c) => {
+      const prop  = myProps.find((p) => p.name === c.prop);
+      const stake = prop ? getOwnerStake(prop, OWNER_NAME) / 100 : 0;
+      return s + c.amount * stake;
+    }, 0);
+
+    return { myProps, myT, pending, myVal, clearedIncome, pendingClearance, awaitingConfirmation, awaitingAmount };
   }, [properties, transfers, cheques, OWNER_NAME]);
 
   // ── Dispute state (per cheque id) ─────────────────────────────────────
@@ -99,13 +106,14 @@ export function OwnerDashboard() {
         <StatCard icon="🔄" iconBg="#FEF2F2" label="Transfers to Send"  value={pending.length}        sub={fmt(pending.reduce((s, t) => s + t.amount, 0))} />
         <StatCard icon="✅" iconBg="#ECFDF5" label="Income (Cleared)"   value={fmt(clearedIncome)}    sub="Your ownership share" />
         <StatCard icon="⏳" iconBg="#FFFBEB" label="Pending Clearance"  value={fmt(pendingClearance)} sub="Awaiting manager verify" />
+        {awaitingAmount > 0 && <StatCard icon="⏱" iconBg="#FEF3C7" label="Awaiting Confirmation" value={fmt(awaitingAmount)} sub="Verify in section below" />}
       </div>
 
       {/* ── Payments Awaiting Confirmation ────────────────────────────── */}
       {awaitingConfirmation.length > 0 ? (
-        <div className="card" style={{ marginBottom: 14, border: "1px solid #A7F3D0" }}>
-          <div className="card-h" style={{ background: "#ECFDF5" }}>
-            <span className="card-t" style={{ color: "#065F46" }}>
+        <div className="card card-success" style={{ marginBottom: 14 }}>
+          <div className="card-h card-success-hd">
+            <span className="card-t card-success-t">
               Payments Awaiting Your Confirmation ({awaitingConfirmation.length})
             </span>
           </div>
@@ -131,11 +139,7 @@ export function OwnerDashboard() {
                     </div>
                     <div style={{ textAlign: "right" }}>
                       <div style={{ fontWeight: 800, fontSize: 14, color: "var(--tx)" }}>{fmt(cheque.amount)}</div>
-                      {isDisputed && (
-                        <span style={{ fontSize: 9, fontWeight: 700, color: "#92400E", background: "#FEF3C7", padding: "2px 6px", borderRadius: 4, display: "inline-block", marginTop: 3 }}>
-                          Disputed
-                        </span>
-                      )}
+                      {isDisputed && <span className="chip chip-amber" style={{ marginLeft: 0, marginTop: 3 }}>Disputed</span>}
                     </div>
                   </div>
 
@@ -174,7 +178,7 @@ export function OwnerDashboard() {
                       )}
                     </>
                   ) : (
-                    <div style={{ fontSize: 11, color: "#92400E" }}>
+                    <div style={{ fontSize: 11, color: "var(--tx3)" }}>
                       Your dispute has been recorded and flagged for admin review.
                     </div>
                   )}
@@ -206,6 +210,14 @@ export function OwnerDashboard() {
                 <div className="o-row"><span>Occupancy</span><span style={{ fontWeight: 800, color: "var(--tx)" }}>{pct(p.occupied, p.units)}%</span></div>
                 <div className="o-bar"><div className="o-fill" style={{ width: pct(p.occupied, p.units) + "%" }} /></div>
                 <div style={{ fontSize: 10, color: "var(--tx3)" }}>{p.bank}</div>
+                {(() => {
+                  const ownerEntry = p.owners?.find((o) => o.name === OWNER_NAME);
+                  return ownerEntry?.revenueStartDate ? (
+                    <div style={{ fontSize: 9, color: "var(--tx3)", marginTop: 3 }}>
+                      Revenue eligible from {fmtDate(ownerEntry.revenueStartDate)}
+                    </div>
+                  ) : null;
+                })()}
               </div>
             );
           })}

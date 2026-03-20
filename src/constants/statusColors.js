@@ -26,6 +26,7 @@ export const STATUS_LIGHT = {
   "Expired":              { bg: "#F9FAFB", c: "#6B7280" },
   "Withdrawn":            { bg: "#F9FAFB", c: "#6B7280" },
   "Revised":              { bg: "#EFF6FF", c: "#2563EB" },
+  "Voided":               { bg: "#F3F4F6", c: "#6B7280" },
 };
 
 export const STATUS_DARK = {
@@ -56,6 +57,7 @@ export const STATUS_DARK = {
   "Expired":              { bg: "#1f2937", c: "#9CA3AF" },
   "Withdrawn":            { bg: "#1f2937", c: "#9CA3AF" },
   "Revised":              { bg: "#1a2f4a", c: "#93C5FD" },
+  "Voided":               { bg: "#374151", c: "#9CA3AF" },
 };
 
 export function getStatusColor(status, dark) {

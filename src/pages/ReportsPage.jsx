@@ -16,10 +16,15 @@ export function ReportsPage() {
     : "";
 
   const [selectedOwner,  setSelectedOwner]  = useState(myOwnerName);
-  const [viewMode,       setViewMode]       = useState("summary"); // "summary" | "property" | "rentroll" | "aging"
+  const [viewMode,       setViewMode]       = useState("summary"); // "summary" | "property" | "rentroll" | "aging" | "forecast"
   const [selectedPropId, setSelectedPropId] = useState("");
   const [periodYear,     setPeriodYear]     = useState("");
   const [periodQ,        setPeriodQ]        = useState("");
+
+  // ── Forecast Chart Settings ───────────────────────────────────────────────
+  const [forecastChartType, setForecastChartType] = useState("bar"); // "bar" | "line"
+  const [forecastFilterMode, setForecastFilterMode] = useState("all"); // "all" | "owner" | "property" | "bank"
+  const [forecastFilterValue, setForecastFilterValue] = useState(""); // Selected owner/property/bank name
 
   // ── Available years ───────────────────────────────────────────────────────
   const availableYears = useMemo(() => {
@@ -130,6 +135,103 @@ export function ReportsPage() {
   }, [relevantCheques, chartMonths, selectedOwner, properties]);
 
   const maxMonthAmount = Math.max(...monthlyData.map((m) => m.amount), 1);
+
+  // ── Forecast Chart Data (Due vs Collected vs Cleared) ─────────────────────
+  const forecastMonths = useMemo(() => {
+    // If period filter is set, show that period, otherwise show next 12 months
+    if (periodYear) {
+      const months = [];
+      const monthIndices = periodQ
+        ? { Q1: [0,1,2], Q2: [3,4,5], Q3: [6,7,8], Q4: [9,10,11] }[periodQ]
+        : [0,1,2,3,4,5,6,7,8,9,10,11];
+      
+      monthIndices.forEach((m) => {
+        const d = new Date(parseInt(periodYear), m, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const label = d.toLocaleDateString("en-AE", { month: "short", year: "2-digit" });
+        months.push({ key, label, year: d.getFullYear(), month: d.getMonth() + 1 });
+      });
+      return months;
+    }
+    
+    // Default: Generate next 12 months including current month
+    const months = [];
+    const now = new Date(TODAY);
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const label = d.toLocaleDateString("en-AE", { month: "short", year: "2-digit" });
+      months.push({ key, label, year: d.getFullYear(), month: d.getMonth() + 1 });
+    }
+    return months;
+  }, [periodYear, periodQ]);
+
+  const forecastData = useMemo(() => {
+    return forecastMonths.map(({ key, label }) => {
+      // Filter cheques based on forecast filter mode
+      let filteredCheques = cheques.filter((c) => !c.isDeposit && !c.isVatCheque);
+
+      if (forecastFilterMode === "owner" && forecastFilterValue) {
+        // Filter by owner - only cheques from properties where this owner has stake
+        const ownerProps = properties.filter((p) => 
+          p.owners.some((o) => o.name === forecastFilterValue)
+        ).map((p) => p.name);
+        filteredCheques = filteredCheques.filter((c) => ownerProps.includes(c.prop));
+      } else if (forecastFilterMode === "property" && forecastFilterValue) {
+        // Filter by specific property
+        filteredCheques = filteredCheques.filter((c) => c.prop === forecastFilterValue);
+      } else if (forecastFilterMode === "bank" && forecastFilterValue) {
+        // Filter by bank account
+        filteredCheques = filteredCheques.filter((c) => c.bank === forecastFilterValue);
+      } else if (selectedOwner) {
+        // Default owner filter from main filter
+        const ownerProps = properties.filter((p) => 
+          p.owners.some((o) => o.name === selectedOwner)
+        ).map((p) => p.name);
+        filteredCheques = filteredCheques.filter((c) => ownerProps.includes(c.prop));
+      }
+
+      // Due: All cheques with due date in this month
+      const dueCheques = filteredCheques.filter(
+        (c) => c.due && c.due.startsWith(key)
+      );
+      const due = dueCheques.reduce((s, c) => s + c.amount, 0);
+
+      // Cleared: Cheques with "Cleared" status
+      const clearedCheques = filteredCheques.filter(
+        (c) => c.due && c.due.startsWith(key) && c.status === "Cleared"
+      );
+      const cleared = clearedCheques.reduce((s, c) => s + c.amount, 0);
+
+      // In Pipeline: Cheques in collection pipeline (NOT cleared)
+      const pipelineCheques = filteredCheques.filter(
+        (c) => c.due && c.due.startsWith(key) &&
+               ["Deposited", "Pending Verification", "Verified", "Collected"].includes(c.status)
+      );
+      const inPipeline = pipelineCheques.reduce((s, c) => s + c.amount, 0);
+
+      // Collected = Cleared + In Pipeline (total that's been collected/processed)
+      const collected = cleared + inPipeline;
+
+      return { key, label, due, collected, cleared, inPipeline };
+    });
+  }, [cheques, forecastMonths, forecastFilterMode, forecastFilterValue, selectedOwner, properties, periodYear, periodQ]);
+
+  // ── Available filter options ──────────────────────────────────────────────
+  const bankOptions = useMemo(() => {
+    const banks = new Set();
+    cheques.forEach((c) => { if (c.bank) banks.add(c.bank); });
+    return Array.from(banks).sort();
+  }, [cheques]);
+
+  const propertyOptions = useMemo(() => {
+    return properties.map((p) => p.name).sort();
+  }, [properties]);
+
+  const maxForecastAmount = Math.max(
+    ...forecastData.map((m) => Math.max(m.due, m.collected, m.cleared)),
+    1
+  );
 
   // ── Per-property rows (100% figures + owner share) ────────────────────────
   const propertyRows = filteredProps.map((p) => {
@@ -566,6 +668,7 @@ export function ReportsPage() {
             opts={[
               { v: "summary",  l: "Summary"      },
               { v: "property", l: "Per Property" },
+              { v: "forecast", l: "Forecast"     },
               { v: "rentroll", l: "Rent Roll"    },
               { v: "aging",    l: "Aging"        },
             ]}
@@ -746,7 +849,490 @@ export function ReportsPage() {
         </div>
       )}
 
-      {viewMode === "property" ? renderPropertyDetail() : viewMode !== "rentroll" && viewMode !== "aging" && (
+      {viewMode === "forecast" && (
+        <div style={{ display: "grid", gap: 14 }}>
+          {/* Forecast Controls */}
+          <div className="card" style={{ padding: "10px 14px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+              {/* Chart Type Toggle */}
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase" }}>
+                  Chart Type
+                </span>
+                <div style={{ display: "flex", gap: 2 }}>
+                  <button
+                    className={`btn${forecastChartType === "bar" ? " btn-p" : ""}`}
+                    style={{ fontSize: 11 }}
+                    onClick={() => setForecastChartType("bar")}
+                  >
+                    Bar
+                  </button>
+                  <button
+                    className={`btn${forecastChartType === "line" ? " btn-p" : ""}`}
+                    style={{ fontSize: 11 }}
+                    onClick={() => setForecastChartType("line")}
+                  >
+                    Line
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ width: 1, height: 20, background: "var(--bd)" }} />
+
+              {/* Filter Mode */}
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase" }}>
+                  View By
+                </span>
+                <select
+                  className="form-in"
+                  style={{ maxWidth: 130, fontSize: 12 }}
+                  value={forecastFilterMode}
+                  onChange={(e) => { setForecastFilterMode(e.target.value); setForecastFilterValue(""); }}
+                >
+                  <option value="all">All Data</option>
+                  <option value="owner">Owner</option>
+                  <option value="property">Property</option>
+                  <option value="bank">Bank Account</option>
+                </select>
+              </div>
+
+              {/* Filter Value Dropdown */}
+              {forecastFilterMode !== "all" && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase" }}>
+                    Select
+                  </span>
+                  <select
+                    className="form-in"
+                    style={{ maxWidth: 180, fontSize: 12 }}
+                    value={forecastFilterValue}
+                    onChange={(e) => setForecastFilterValue(e.target.value)}
+                  >
+                    <option value="">
+                      {forecastFilterMode === "owner" ? "Select Owner..." :
+                       forecastFilterMode === "property" ? "Select Property..." :
+                       "Select Bank Account..."}
+                    </option>
+                    {forecastFilterMode === "owner" && ownerNames.map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                    {forecastFilterMode === "property" && propertyOptions.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                    {forecastFilterMode === "bank" && bankOptions.map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Clear Filter */}
+              {(forecastFilterMode !== "all" || forecastFilterValue) && (
+                <button
+                  className="btn"
+                  style={{ fontSize: 11 }}
+                  onClick={() => { setForecastFilterMode("all"); setForecastFilterValue(""); }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Forecast Summary Stats */}
+          <div className="sg">
+            <StatCard icon="📅" iconBg="#E0E7FF" 
+              label={periodYear ? `Total Due${periodQ ? "" : " (FY)"}` : "Total Due (12 mo)"} 
+              value={fmt(forecastData.reduce((s, m) => s + m.due, 0))} 
+              sub="Expected payments" />
+            <StatCard icon="🏦" iconBg="#FEF3C7" label="In Pipeline" 
+              value={fmt(forecastData.reduce((s, m) => s + m.inPipeline, 0))} 
+              sub="Deposited/Pending (not cleared)" />
+            <StatCard icon="✅" iconBg="#D1FAE5" label="Cleared" 
+              value={fmt(forecastData.reduce((s, m) => s + m.cleared, 0))} 
+              sub="Confirmed receipts" />
+            <StatCard icon="📊" iconBg="#F3E8FF" label="Collection Rate" 
+              value={`${Math.round((forecastData.reduce((s, m) => s + m.cleared, 0) / Math.max(forecastData.reduce((s, m) => s + m.due, 0), 1)) * 100)}%`} 
+              sub="Cleared / Due" />
+          </div>
+
+          {/* Forecast Chart */}
+          <div className="card">
+            <div className="card-h">
+              <span className="card-t">
+                Payment Forecast — {periodYear 
+                  ? (periodQ ? `${periodQ} ${periodYear}` : `FY ${periodYear}`)
+                  : "Next 12 Months"}
+                {forecastFilterValue && ` • ${forecastFilterValue}`}
+              </span>
+              <span style={{ fontSize: 10, color: "var(--tx3)" }}>
+                {forecastChartType === "line" ? "Line Chart" : "Bar Chart"}
+              </span>
+            </div>
+            <div style={{ padding: "14px 16px" }}>
+              {forecastData.every((m) => m.due === 0) ? (
+                <div style={{ textAlign: "center", color: "var(--tx3)", fontSize: 12, padding: "20px 0" }}>
+                  No scheduled payments in the forecast period.
+                </div>
+              ) : (
+                <div style={{ display: "grid", gap: 16 }}>
+                  {/* Legend */}
+                  <div style={{ display: "flex", gap: 20, flexWrap: "wrap", fontSize: 11, marginBottom: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ width: 12, height: 12, background: "#6366F1", borderRadius: 2 }} />
+                      <span>Due (Expected)</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ width: 12, height: 12, background: "#10B981", borderRadius: 2 }} />
+                      <span>Cleared (Confirmed)</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ width: 12, height: 12, background: "#F59E0B", borderRadius: 2 }} />
+                      <span>In Pipeline (Pending)</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ width: 12, height: 12, background: "#9CA3AF", borderRadius: 2 }} />
+                      <span>Remaining (Uncollected)</span>
+                    </div>
+                  </div>
+
+                  {/* Chart */}
+                  {forecastChartType === "line" ? (
+                    /* LINE CHART */
+                    <div style={{ display: "grid", gap: 20 }}>
+                      {/* SVG Line Chart */}
+                      <div style={{ position: "relative", height: 200, marginTop: 10 }}>
+                        <svg viewBox="0 0 1000 200" style={{ width: "100%", height: "100%", overflow: "visible" }}>
+                          {/* Grid Lines */}
+                          {[0, 1, 2, 3, 4].map((i) => (
+                            <line
+                              key={i}
+                              x1="0"
+                              y1={i * 50}
+                              x2="1000"
+                              y2={i * 50}
+                              stroke="var(--bd)"
+                              strokeWidth="1"
+                              strokeDasharray="4"
+                            />
+                          ))}
+                          
+                          {/* Due Line (Blue) */}
+                          <polyline
+                            fill="none"
+                            stroke="#6366F1"
+                            strokeWidth="3"
+                            points={forecastData.map((m, i) => {
+                              const x = (i / (forecastData.length - 1)) * 1000;
+                              const y = 200 - ((m.due / maxForecastAmount) * 200);
+                              return `${x},${y}`;
+                            }).join(" ")}
+                          />
+                          
+                          {/* Collected Line (Orange) */}
+                          <polyline
+                            fill="none"
+                            stroke="#F59E0B"
+                            strokeWidth="3"
+                            points={forecastData.map((m, i) => {
+                              const x = (i / (forecastData.length - 1)) * 1000;
+                              const y = 200 - ((m.collected / maxForecastAmount) * 200);
+                              return `${x},${y}`;
+                            }).join(" ")}
+                          />
+                          
+                          {/* Cleared Line (Green) */}
+                          <polyline
+                            fill="none"
+                            stroke="#10B981"
+                            strokeWidth="3"
+                            points={forecastData.map((m, i) => {
+                              const x = (i / (forecastData.length - 1)) * 1000;
+                              const y = 200 - ((m.cleared / maxForecastAmount) * 200);
+                              return `${x},${y}`;
+                            }).join(" ")}
+                          />
+                          
+                          {/* Data Points */}
+                          {forecastData.map((m, i) => {
+                            const x = (i / (forecastData.length - 1)) * 1000;
+                            const dueY = 200 - ((m.due / maxForecastAmount) * 200);
+                            const collectedY = 200 - ((m.collected / maxForecastAmount) * 200);
+                            const clearedY = 200 - ((m.cleared / maxForecastAmount) * 200);
+                            const isCurrent = m.key === TODAY.slice(0, 7);
+                            
+                            return (
+                              <g key={m.key}>
+                                {/* Due Point */}
+                                <circle cx={x} cy={dueY} r="5" fill="#6366F1" stroke="white" strokeWidth="2" />
+                                {/* Collected Point */}
+                                <circle cx={x} cy={collectedY} r="5" fill="#F59E0B" stroke="white" strokeWidth="2" />
+                                {/* Cleared Point */}
+                                <circle cx={x} cy={clearedY} r="5" fill="#10B981" stroke="white" strokeWidth="2" />
+                                {/* Current Month Indicator */}
+                                {isCurrent && (
+                                  <circle cx={x} cy={100} r="20" fill="none" stroke="var(--ac)" strokeWidth="2" strokeDasharray="4" />
+                                )}
+                              </g>
+                            );
+                          })}
+                        </svg>
+                      </div>
+                      
+                      {/* X-Axis Labels */}
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--tx3)", marginTop: -10 }}>
+                        {forecastData.map((m) => (
+                          <span key={m.key} style={{ 
+                            fontWeight: m.key === TODAY.slice(0, 7) ? 700 : 400,
+                            color: m.key === TODAY.slice(0, 7) ? "var(--ac)" : "var(--tx3)"
+                          }}>
+                            {m.label}
+                          </span>
+                        ))}
+                      </div>
+
+                      {/* Data Summary */}
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginTop: 10 }}>
+                        {forecastData.filter((m) => m.due > 0).map((m) => {
+                          const isCurrent = m.key === TODAY.slice(0, 7);
+                          return (
+                            <div key={m.key} style={{ 
+                              padding: 10, 
+                              background: isCurrent ? "var(--acb)" : "var(--sf)", 
+                              borderRadius: 6,
+                              border: "1px solid var(--bd)"
+                            }}>
+                              <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4, color: isCurrent ? "var(--ac)" : "var(--tx)" }}>
+                                {m.label} {isCurrent && "• Current"}
+                              </div>
+                              <div style={{ fontSize: 10, display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                <span style={{ color: "#6366F1" }}>Due: {fmt(m.due)}</span>
+                                {m.inPipeline > 0 && <span style={{ color: "#F59E0B" }}>Pipeline: {fmt(m.inPipeline)}</span>}
+                                <span style={{ color: "#10B981" }}>Cleared: {fmt(m.cleared)}</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    /* BAR CHART */
+                    forecastData.map((m, idx) => {
+                      const duePct = Math.round((m.due / maxForecastAmount) * 100);
+                      const collectedPct = Math.round((m.collected / maxForecastAmount) * 100);
+                      const clearedPct = Math.round((m.cleared / maxForecastAmount) * 100);
+                      const isPast = new Date(`${m.key}-01`) < new Date(TODAY);
+                      const isCurrent = m.key === TODAY.slice(0, 7);
+                      
+                      return (
+                        <div key={m.key} style={{ marginBottom: 12 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginBottom: 6 }}>
+                            <span style={{ fontWeight: 700, color: isCurrent ? "var(--ac)" : "var(--tx2)", minWidth: 52 }}>
+                              {m.label} {isCurrent && "•"}
+                            </span>
+                            <span style={{ display: "flex", gap: 12, fontSize: 10 }}>
+                              {m.due > 0 && <span style={{ color: "#6366F1" }}>Due: {fmt(m.due)}</span>}
+                              {m.inPipeline > 0 && <span style={{ color: "#F59E0B" }}>Pipeline: {fmt(m.inPipeline)}</span>}
+                              {m.cleared > 0 && <span style={{ color: "#10B981" }}>Cleared: {fmt(m.cleared)}</span>}
+                            </span>
+                          </div>
+                          
+                          {/* Stacked Bar */}
+                          <div style={{ 
+                            display: "flex", 
+                            height: 24, 
+                            borderRadius: 4, 
+                            overflow: "hidden",
+                            background: "var(--sf2)",
+                            border: "1px solid var(--bd)",
+                            opacity: isPast && m.due === 0 ? 0.5 : 1
+                          }}>
+                            {/* Due (Expected) - Background */}
+                            {duePct > 0 && (
+                              <div style={{ 
+                                width: `${duePct}%`, 
+                                background: "linear-gradient(180deg, #818CF8 0%, #6366F1 100%)",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: duePct > 15 ? "center" : "flex-start",
+                                paddingLeft: duePct > 15 ? 0 : 4,
+                                minWidth: duePct > 0 ? 4 : 0
+                              }}>
+                                {duePct > 15 && (
+                                  <span style={{ fontSize: 9, color: "white", fontWeight: 700 }}>
+                                    {Math.round(duePct)}%
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            
+                            {/* Spacer if no due amount but have collected/cleared */}
+                            {duePct === 0 && (collectedPct > 0 || clearedPct > 0) && (
+                              <div style={{ flex: 1 }} />
+                            )}
+                          </div>
+
+                          {/* Collection Progress Bar (Overlay) */}
+                          <div style={{ display: "flex", height: 6, marginTop: 4, borderRadius: 3, overflow: "hidden" }}>
+                            {/* Cleared (Green) */}
+                            {m.cleared > 0 && (
+                              <div style={{ 
+                                width: `${(m.cleared / Math.max(m.due, 1)) * 100}%`,
+                                background: "#10B981",
+                                minWidth: m.cleared > 0 ? 4 : 0
+                              }} />
+                            )}
+                            {/* In Pipeline (Orange) */}
+                            {m.inPipeline > 0 && (
+                              <div style={{ 
+                                width: `${(m.inPipeline / Math.max(m.due, 1)) * 100}%`,
+                                background: "#F59E0B",
+                                minWidth: m.inPipeline > 0 ? 4 : 0
+                              }} />
+                            )}
+                            {/* Remaining (Gray) */}
+                            {m.due > m.collected && (
+                              <div style={{ 
+                                flex: 1,
+                                background: "var(--sf2)"
+                              }} />
+                            )}
+                          </div>
+
+                          {/* Collection Rate Indicator */}
+                          {m.due > 0 && (
+                            <div style={{ 
+                              marginTop: 4, 
+                              fontSize: 10, 
+                              color: m.cleared >= m.due ? "#10B981" : m.collected > 0 ? "#F59E0B" : "var(--tx3)",
+                              fontWeight: 500
+                            }}>
+                              {m.cleared >= m.due 
+                                ? "✓ Fully Cleared" 
+                                : m.inPipeline > 0 
+                                  ? `${Math.round((m.cleared / m.due) * 100)}% cleared, ${Math.round((m.inPipeline / m.due) * 100)}% in pipeline` 
+                                  : m.collected > 0
+                                    ? `${Math.round((m.cleared / m.due) * 100)}% cleared`
+                                    : "Pending collection"}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Monthly Breakdown Table */}
+          <div className="card">
+            <div className="card-h">
+              <span className="card-t">Forecast Breakdown</span>
+            </div>
+            <div className="tbl">
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ fontSize: 11, fontWeight: 700 }}>Month</th>
+                    <th className="td-a" style={{ fontSize: 11, fontWeight: 700, color: "#6366F1" }}>Due</th>
+                    <th className="td-a" style={{ fontSize: 11, fontWeight: 700, color: "#10B981" }}>Cleared</th>
+                    <th className="td-a" style={{ fontSize: 11, fontWeight: 700, color: "#F59E0B" }}>In Pipeline</th>
+                    <th className="td-a" style={{ fontSize: 11, fontWeight: 700, color: "#9CA3AF" }}>Remaining</th>
+                    <th style={{ fontSize: 11, fontWeight: 700 }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {forecastData.map((m) => {
+                    const remaining = Math.max(0, m.due - m.collected);
+                    const inPipeline = m.collected - m.cleared;
+                    const isCurrent = m.key === TODAY.slice(0, 7);
+                    const isPast = new Date(`${m.key}-01`) < new Date(TODAY);
+                    
+                    return (
+                      <tr key={m.key} style={{ background: isCurrent ? "var(--acb)" : undefined }}>
+                        <td style={{ fontWeight: isCurrent ? 700 : 400 }}>
+                          {m.label} {isCurrent && <span style={{ color: "var(--ac)" }}>(Current)</span>}
+                        </td>
+                        <td className="td-a" style={{ color: "#6366F1", fontWeight: 600 }}>
+                          {m.due > 0 ? fmt(m.due) : "—"}
+                        </td>
+                        <td className="td-a" style={{ color: "#10B981", fontWeight: 600 }}>
+                          {m.cleared > 0 ? fmt(m.cleared) : "—"}
+                        </td>
+                        <td className="td-a" style={{ color: "#F59E0B", fontWeight: 600 }}>
+                          {m.inPipeline > 0 ? fmt(m.inPipeline) : "—"}
+                        </td>
+                        <td className="td-a" style={{ color: remaining > 0 ? "#9CA3AF" : "#10B981", fontWeight: 600 }}>
+                          {remaining > 0 ? fmt(remaining) : "—"}
+                        </td>
+                        <td>
+                          {m.due === 0 ? (
+                            <span style={{ fontSize: 10, color: "var(--tx3)" }}>No payments</span>
+                          ) : m.cleared >= m.due ? (
+                            <span style={{ 
+                              fontSize: 10, fontWeight: 700, color: "#10B981",
+                              background: "#D1FAE5", padding: "2px 8px", borderRadius: 4
+                            }}>
+                              Complete
+                            </span>
+                          ) : m.collected > 0 ? (
+                            <span style={{ 
+                              fontSize: 10, fontWeight: 700, color: "#F59E0B",
+                              background: "#FEF3C7", padding: "2px 8px", borderRadius: 4
+                            }}>
+                              In Progress
+                            </span>
+                          ) : isPast ? (
+                            <span style={{ 
+                              fontSize: 10, fontWeight: 700, color: "#DC2626",
+                              background: "#FEE2E2", padding: "2px 8px", borderRadius: 4
+                            }}>
+                              Overdue
+                            </span>
+                          ) : (
+                            <span style={{ 
+                              fontSize: 10, fontWeight: 700, color: "#6366F1",
+                              background: "#E0E7FF", padding: "2px 8px", borderRadius: 4
+                            }}>
+                              Pending
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot style={{ borderTop: "2px solid var(--bd)" }}>
+                  <tr style={{ fontWeight: 700, background: "var(--sf)" }}>
+                    <td>
+                      Total {periodYear 
+                        ? (periodQ ? `(${periodQ})` : `(FY ${periodYear})`)
+                        : "(12 Months)"}
+                    </td>
+                    <td className="td-a" style={{ color: "#6366F1" }}>
+                      {fmt(forecastData.reduce((s, m) => s + m.due, 0))}
+                    </td>
+                    <td className="td-a" style={{ color: "#10B981" }}>
+                      {fmt(forecastData.reduce((s, m) => s + m.cleared, 0))}
+                    </td>
+                    <td className="td-a" style={{ color: "#F59E0B" }}>
+                      {fmt(forecastData.reduce((s, m) => s + m.inPipeline, 0))}
+                    </td>
+                    <td className="td-a" style={{ color: "#9CA3AF" }}>
+                      {fmt(forecastData.reduce((s, m) => s + Math.max(0, m.due - m.collected), 0))}
+                    </td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewMode === "property" ? renderPropertyDetail() : viewMode !== "rentroll" && viewMode !== "aging" && viewMode !== "forecast" && (
         <>
           {/* Summary Stat Cards */}
           <div className="sg">

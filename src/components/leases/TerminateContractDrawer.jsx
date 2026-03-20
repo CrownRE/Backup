@@ -1,7 +1,10 @@
-import { useState }      from "react";
-import { useApp }        from "../../context/AppContext";
-import { TODAY }         from "../../utils/dates";
-import { Drawer }        from "../layout/Drawer";
+import { useState }         from "react";
+import { useApp }           from "../../context/AppContext";
+import { TODAY }            from "../../utils/dates";
+import { Drawer }           from "../layout/Drawer";
+import { ConfirmModal }     from "../ui/Badge";
+
+const TERMINAL_STATUSES = ["Cleared", "Returned", "Cash Paid", "Replaced"];
 
 const REASONS = [
   "Tenant Vacated",
@@ -13,14 +16,38 @@ const REASONS = [
 ];
 
 export function TerminateContractDrawer({ tenant, contract, onClose }) {
-  const { updateContract, setUnits } = useApp();
+  const { updateContract, setUnits, cheques } = useApp();
   const [reason,        setReason]        = useState(REASONS[0]);
   const [effectiveDate, setEffectiveDate] = useState(TODAY);
   const [notes,         setNotes]         = useState("");
   const [error,         setError]         = useState("");
+  const [confirming,    setConfirming]    = useState(false);
+
+  const handleRequestTerminate = () => {
+    setError("");
+    if (!effectiveDate) { setError("Effective date is required."); return; }
+    if (!contract.unitId) { setError("Invalid contract: no unit assigned."); return; }
+
+    // M4: Block if security deposit not yet settled
+    if (contract.securityDeposit > 0 && contract.depositStatus !== "Settled") {
+      setError("Settle the security deposit before terminating this contract.");
+      return;
+    }
+
+    // C5: Block if any non-terminal cheques remain for this contract
+    const activeCheques = cheques.filter(
+      (c) => c.contractId === contract.id && !TERMINAL_STATUSES.includes(c.status)
+    );
+    if (activeCheques.length > 0) {
+      setError(`${activeCheques.length} cheque(s) still active — resolve them before terminating.`);
+      return;
+    }
+
+    setConfirming(true);
+  };
 
   const handleTerminate = () => {
-    if (!effectiveDate) { setError("Effective date is required."); return; }
+    setConfirming(false);
     updateContract({
       ...contract,
       status: "Terminated",
@@ -29,9 +56,17 @@ export function TerminateContractDrawer({ tenant, contract, onClose }) {
         `Terminated — ${reason} — effective ${effectiveDate}${notes.trim() ? ` — ${notes.trim()}` : ""}`,
       ],
     });
+    // Release primary unit and any sub-units
+    const unitIdsToRelease = new Set([contract.unitId]);
+    if (contract.subUnits && Array.isArray(contract.subUnits)) {
+      contract.subUnits.forEach((su) => {
+        if (su.unitId) unitIdsToRelease.add(su.unitId);
+      });
+    }
+
     setUnits((us) => us.map((u) =>
-      u.id === contract.unitId
-        ? { ...u, status: "Vacant", tenant: "", actualRent: 0 }
+      unitIdsToRelease.has(u.id)
+        ? { ...u, status: "Vacant", tenant: "", tenantId: "", actualRent: 0 }
         : u
     ));
     onClose();
@@ -40,17 +75,17 @@ export function TerminateContractDrawer({ tenant, contract, onClose }) {
   const footer = (
     <>
       <button
-        className="btn"
-        style={{ background: "#DC2626", borderColor: "#DC2626", color: "#fff", fontWeight: 700 }}
-        onClick={handleTerminate}
+        className="btn btn-d"
+        onClick={handleRequestTerminate}
       >
-        Confirm Termination
+        Terminate Contract
       </button>
       <button className="btn" onClick={onClose}>Cancel</button>
     </>
   );
 
   return (
+    <>
     <Drawer
       title={`Terminate Contract — ${tenant.name}`}
       onClose={onClose}
@@ -101,7 +136,20 @@ export function TerminateContractDrawer({ tenant, contract, onClose }) {
             />
           </div>
 
-          {error && <div style={{ color: "#DC2626", fontSize: 12, marginTop: 8 }}>{error}</div>}
+          {error && <div className="form-error" style={{ marginTop: 8 }}>{error}</div>}
     </Drawer>
+
+    {confirming && (
+
+      <ConfirmModal
+        title="Terminate Contract"
+        message={`This will permanently terminate the lease for ${tenant.name} and set ${contract.unit} back to Vacant. A history entry will be added. This cannot be undone.`}
+        confirmLabel="Yes, Terminate"
+        danger
+        onConfirm={handleTerminate}
+        onCancel={() => setConfirming(false)}
+      />
+    )}
+    </>
   );
 }

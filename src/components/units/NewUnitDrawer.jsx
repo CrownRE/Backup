@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useApp }              from "../../context/AppContext";
 import { Drawer }              from "../layout/Drawer";
+import { sortFloors, generateUnitNumber, getFloorLabel } from "../../utils/floors";
+import { BulkUnitCreatorWizard } from "./BulkUnitCreatorWizard";
 
 const UNIT_TYPES_BY_PROP_TYPE = {
   Residential: ["Parking Spot","Studio","1BR Apt","2BR Apt","3BR Apt","4+BR Apt","Townhouse","Villa"],
@@ -16,14 +18,21 @@ export function NewUnitDrawer({ property, onClose }) {
   const { setUnits, units, tenants } = useApp();
 
   const unitTypes = UNIT_TYPES_BY_PROP_TYPE[property.type] || FALLBACK_TYPES;
+  
+  // Get available floors for this property
+  const availableFloors = property.floors || [];
+  const sortedFloors = sortFloors(availableFloors);
+  const defaultFloor = sortedFloors.length > 0 ? sortedFloors[0] : "";
 
   const [no,           setNo]           = useState("");
   const [type,         setType]         = useState(unitTypes[0]);
-  const [floor,        setFloor]        = useState("");
+  const [floor,        setFloor]        = useState(defaultFloor);
   const [size,         setSize]         = useState("");
   const [expectedRent, setExpectedRent] = useState("");
+  const [serviceCharge, setServiceCharge] = useState("");
   const [rentHint,     setRentHint]     = useState("");
   const [bulk,         setBulk]         = useState(false);
+  const [showBulkCreator, setShowBulkCreator] = useState(false);
   const [prefix,       setPrefix]       = useState("");
   const [from,         setFrom]         = useState("");
   const [to,           setTo]           = useState("");
@@ -54,11 +63,19 @@ export function NewUnitDrawer({ property, onClose }) {
     }
   }, [no, bulk, units, tenants, property.id]);
 
+  // Update floor if property floors change
+  useEffect(() => {
+    if (sortedFloors.length > 0 && !sortedFloors.includes(floor)) {
+      setFloor(sortedFloors[0]);
+    }
+  }, [property.floors]);
+
   const handleCreate = () => {
     setError("");
 
     if (!bulk) {
       if (!no.trim()) { setError("Unit number is required."); return; }
+      if (!floor) { setError("Floor is required."); return; }
       if (units.some((u) => u.propId === property.id && u.no === no.trim())) {
         setError(`Unit ${no.trim()} already exists in ${property.name}.`); return;
       }
@@ -68,9 +85,10 @@ export function NewUnitDrawer({ property, onClose }) {
         prop:         property.name,
         no:           no.trim(),
         type,
-        floor:        parseInt(floor) || null,
+        floor:        floor,
         size:         parseInt(size)  || 0,
         expectedRent: parseInt(expectedRent) || 0,
+        serviceCharge: serviceCharge ? parseInt(serviceCharge) : null,
         actualRent:   null,
         status:       "Vacant",
         tenantId:     null,
@@ -94,9 +112,10 @@ export function NewUnitDrawer({ property, onClose }) {
             prop:         property.name,
             no:           unitNo,
             type,
-            floor:        parseInt(floor) || null,
+            floor:        floor,
             size:         parseInt(size)  || 0,
             expectedRent: parseInt(expectedRent) || 0,
+            serviceCharge: serviceCharge ? parseInt(serviceCharge) : null,
             actualRent:   null,
             status:       "Vacant",
             tenantId:     null,
@@ -109,6 +128,18 @@ export function NewUnitDrawer({ property, onClose }) {
     }
     onClose();
   };
+
+  // Check if property has floors configured
+  const hasFloors = availableFloors.length > 0;
+
+  if (showBulkCreator) {
+    return (
+      <BulkUnitCreatorWizard
+        property={property}
+        onClose={() => setShowBulkCreator(false)}
+      />
+    );
+  }
 
   return (
     <Drawer
@@ -123,10 +154,24 @@ export function NewUnitDrawer({ property, onClose }) {
     >
           {error && <div className="al al-r" style={{ marginBottom: 10 }}>{error}</div>}
 
+          {!hasFloors && (
+            <div className="al al-b" style={{ marginBottom: 12 }}>
+              <strong>No floors configured.</strong> Please edit the property to add floors before creating units.
+            </div>
+          )}
+
           {/* Mode toggle */}
           <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
             <button className={`btn ${!bulk ? "btn-p" : ""}`} style={{ fontSize: 11 }} onClick={() => setBulk(false)}>Single Unit</button>
             <button className={`btn ${bulk ? "btn-p" : ""}`}  style={{ fontSize: 11 }} onClick={() => setBulk(true)}>Bulk Create</button>
+            <button 
+              className="btn" 
+              style={{ fontSize: 11, marginLeft: "auto" }} 
+              onClick={() => setShowBulkCreator(true)}
+              title="Advanced bulk creator with floor templates"
+            >
+              Advanced Bulk…
+            </button>
           </div>
 
           {/* Single unit */}
@@ -165,16 +210,34 @@ export function NewUnitDrawer({ property, onClose }) {
             </>
           )}
 
+          {/* Floor dropdown */}
+          <div className="form-row">
+            <div className="form-lb">Floor *</div>
+            {hasFloors ? (
+              <select 
+                className="form-in" 
+                value={floor} 
+                onChange={(e) => setFloor(e.target.value)}
+              >
+                {sortedFloors.map((f) => (
+                  <option key={f} value={f}>
+                    {f} — {getFloorLabel(f)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="form-in" style={{ background: "var(--sf2)", color: "var(--tx3)" }}>
+                No floors available — configure in property settings
+              </div>
+            )}
+          </div>
+
           {/* Common fields */}
           <div className="form-row">
             <div className="form-lb">Unit Type</div>
             <select className="form-in" value={type} onChange={(e) => setType(e.target.value)}>
               {unitTypes.map((t) => <option key={t}>{t}</option>)}
             </select>
-          </div>
-          <div className="form-row">
-            <div className="form-lb">Floor Number</div>
-            <input className="form-in" type="number" placeholder="e.g. 3 (optional)" value={floor} onChange={(e) => setFloor(e.target.value)} />
           </div>
           <div className="form-row">
             <div className="form-lb">Size (sqft)</div>
@@ -195,6 +258,10 @@ export function NewUnitDrawer({ property, onClose }) {
               {rentHint}
             </div>
           )}
+          <div className="form-row">
+            <div className="form-lb">Service Charge (AED/year)</div>
+            <input className="form-in" type="number" min="0" placeholder="e.g. 3000 (optional)" value={serviceCharge} onChange={(e) => setServiceCharge(e.target.value)} />
+          </div>
 
           <div style={{ fontSize: 11, color: "var(--tx3)", marginTop: 6 }}>
             All new units are created as <strong>Vacant</strong>. Assign a tenant via New Lease.

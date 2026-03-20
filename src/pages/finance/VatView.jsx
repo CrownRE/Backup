@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useApp }   from "../../context/AppContext";
 import { fmt }      from "../../utils/format";
+import { TODAY }    from "../../utils/dates";
 import { FileVatReturnDrawer } from "../../components/finance/FileVatReturnDrawer";
 import {
   ownerQuarterKey, ownerQuarterLabel, ownerQuarterDeadline,
@@ -164,25 +165,48 @@ export function VatView() {
                     const vatCollected = vatCheques.reduce((s, c) => s + (c.vatAmount || 0), 0);
                     const filed        = vatReturns.find((r) => r.ownerId === owner.id && r.period === qKey);
                     const deadline     = ownerQuarterDeadline(qKey, submissionDays);
+                    const isOverdue    = !filed && vatCollected > 0 && deadline < TODAY;
+                    const filedVariance = filed ? filed.vatFiled - vatCollected : 0;
+                    const hasVariance   = filed && Math.abs(filedVariance) > 1;
                     const isOpen       = vatDrilldown?.ownerId === owner.id && vatDrilldown?.period === qKey;
                     const toggleDrill  = () => setVatDrilldown(isOpen ? null : { ownerId: owner.id, period: qKey });
 
                     return (
                       <>
-                        <tr key={qKey} style={{ borderTop: "1px solid var(--bd)", cursor: "pointer" }} onClick={toggleDrill}>
+                        <tr
+                          key={qKey}
+                          style={{
+                            borderTop: "1px solid var(--bd)",
+                            cursor: "pointer",
+                            background: isOverdue ? "#FFF1F2" : undefined,
+                          }}
+                          onClick={toggleDrill}
+                        >
                           <td style={{ padding: "10px 16px", color: "var(--tx)", fontWeight: 600 }}>
                             {isOpen ? "▼ " : "▶ "}{ownerQuarterLabel(qKey)}
                           </td>
-                          <td style={{ padding: "10px 16px", color: "var(--tx3)", fontSize: 11 }}>{deadline}</td>
+                          <td style={{ padding: "10px 16px", fontSize: 11 }}>
+                            <span style={{ color: isOverdue ? "#DC2626" : "var(--tx3)", fontWeight: isOverdue ? 700 : 400 }}>
+                              {deadline}
+                            </span>
+                          </td>
                           <td style={{ padding: "10px 16px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                             {vatCollected > 0 ? fmt(vatCollected) : <span style={{ color: "var(--tx3)" }}>—</span>}
                           </td>
                           <td style={{ padding: "10px 16px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                            {filed ? fmt(filed.vatFiled) : <span style={{ color: "var(--tx3)" }}>—</span>}
+                            {filed ? (
+                              <span style={{ color: hasVariance ? "#DC2626" : "inherit" }}>{fmt(filed.vatFiled)}</span>
+                            ) : <span style={{ color: "var(--tx3)" }}>—</span>}
                           </td>
                           <td style={{ padding: "10px 16px" }}>
-                            {filed ? (
+                            {filed && !hasVariance ? (
                               <span style={{ fontSize: 11, background: "#D1FAE5", color: "#15803D", borderRadius: 4, padding: "2px 8px", fontWeight: 600 }}>Filed ✓</span>
+                            ) : filed && hasVariance ? (
+                              <span style={{ fontSize: 11, background: "#FEE2E2", color: "#DC2626", borderRadius: 4, padding: "2px 8px", fontWeight: 600 }}>
+                                Filed · Variance {fmt(Math.abs(filedVariance))}
+                              </span>
+                            ) : isOverdue ? (
+                              <span style={{ fontSize: 11, background: "#FEE2E2", color: "#DC2626", borderRadius: 4, padding: "2px 8px", fontWeight: 700 }}>Overdue</span>
                             ) : vatCollected > 0 ? (
                               <span style={{ fontSize: 11, background: "#FEF3C7", color: "#B45309", borderRadius: 4, padding: "2px 8px", fontWeight: 600 }}>Pending</span>
                             ) : (
@@ -193,10 +217,10 @@ export function VatView() {
                             {!filed && vatCollected > 0 && (
                               <button
                                 className="btn btn-p"
-                                style={{ fontSize: 11, padding: "4px 12px" }}
+                                style={{ fontSize: 11, padding: "4px 12px", background: isOverdue ? "#DC2626" : undefined, borderColor: isOverdue ? "#DC2626" : undefined }}
                                 onClick={() => setVatDrawer({ owner, propNames: ownerProps.map((p) => p.name), period: qKey, vatCollected, cheques: vatCheques })}
                               >
-                                File Return
+                                {isOverdue ? "File Now" : "File Return"}
                               </button>
                             )}
                             {filed && (

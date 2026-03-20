@@ -4,11 +4,24 @@ import { NAV_ITEMS }          from "../../constants/navigation";
 import { useBadgeCounts }     from "../../hooks/useBadgeCounts";
 
 export function Sidebar() {
-  const { role, collapsed, setCollapsed } = useApp();
+  const { role, collapsed, setCollapsed, drawer, openNewLease, closeDrawer } = useApp();
   const { nav, setNav } = useNav();
   const { getCount } = useBadgeCounts();
   const r     = ROLES.find((x) => x.id === role);
   const items = NAV_ITEMS[role] || [];
+
+  const handleClick = (item) => {
+    if (item.action === "drawer" && item.id === "new-lease") {
+      // Toggle drawer: close if already open, open if closed
+      if (drawer === "new-lease") {
+        closeDrawer();
+      } else {
+        openNewLease();
+      }
+    } else {
+      setNav(item.id);
+    }
+  };
 
   return (
     <div className={`sb ${collapsed ? "col" : ""}`}>
@@ -49,8 +62,8 @@ export function Sidebar() {
           return (
             <div
               key={item.id}
-              className={`ni ${nav === item.id ? "on" : ""}`}
-              onClick={() => setNav(item.id)}
+              className={`ni ${nav === item.id || (item.id === "new-lease" && drawer === "new-lease") ? "on" : ""}`}
+              onClick={() => handleClick(item)}
               title={item.l}
             >
               <div className="ni-ic">{item.i}</div>

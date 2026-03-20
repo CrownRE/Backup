@@ -1,0 +1,304 @@
+/* ── CHEQUE WIZARD STYLES ─────────────────────────────────────────────────── */
+
+/* Container */
+.wizard-container {
+  margin-top: 14px;
+}
+
+/* Action Buttons */
+.wizard-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.wizard-btn {
+  font-size: 11px;
+}
+
+.wizard-btn-danger {
+  margin-left: auto;
+  color: #DC2626;
+}
+
+/* Table Wrapper */
+.wizard-table-wrapper {
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* Table Header */
+.wizard-header {
+  display: grid;
+  grid-template-columns: 30px 90px 95px 65px 55px 65px 55px 80px 80px 80px 28px 30px;
+  gap: 3px;
+  padding: 8px 10px;
+  background: var(--sf2);
+  border-bottom: 1px solid var(--bd);
+  font-size: 8px;
+  font-weight: 700;
+  color: var(--tx3);
+  text-transform: uppercase;
+}
+
+.wizard-text-right {
+  text-align: right;
+}
+
+/* Table Row */
+.wizard-row {
+  display: grid;
+  grid-template-columns: 30px 90px 95px 65px 55px 65px 55px 80px 80px 80px 28px 30px;
+  gap: 3px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--bd);
+  font-size: 10px;
+  align-items: center;
+}
+
+.wizard-row:last-child {
+  border-bottom: none;
+}
+
+/* Sequence Number */
+.wizard-seq {
+  font-weight: 700;
+  color: var(--ac);
+  font-size: 11px;
+}
+
+/* Inputs */
+.wizard-input,
+.wizard-select {
+  font-size: 9px;
+  padding: 2px 3px;
+  border: 1px solid var(--bd);
+  border-radius: 4px;
+  background: var(--sf2);
+  font-family: inherit;
+  color: var(--tx);
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.wizard-input:focus,
+.wizard-select:focus {
+  border-color: var(--ac);
+}
+
+.wizard-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wizard-number {
+  text-align: right;
+  font-weight: 600;
+}
+
+/* Total Cell */
+.wizard-total {
+  text-align: right;
+  font-weight: 700;
+  font-size: 9px;
+  color: var(--tx);
+}
+
+/* Collected Checkbox */
+.wizard-collected {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wizard-collected input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: var(--ac);
+}
+
+/* Remove Button */
+.wizard-remove {
+  background: none;
+  border: none;
+  color: #DC2626;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 0;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.wizard-remove:hover {
+  background: #FEE2E2;
+}
+
+/* Totals Section */
+.wizard-totals {
+  margin-top: 16px;
+}
+
+.wizard-errors {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.wizard-errors-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: #DC2626;
+  margin-bottom: 4px;
+}
+
+.wizard-errors ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 10px;
+  color: #991B1B;
+}
+
+.wizard-errors li {
+  margin-bottom: 2px;
+}
+
+/* Summary Cards */
+.wizard-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.wizard-summary-section {
+  background: var(--sf2);
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.wizard-summary-grand {
+  grid-column: 1 / -1;
+  background: var(--ac);
+  border-color: var(--ac);
+}
+
+.wizard-summary-title {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--tx3);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+}
+
+.wizard-summary-grand .wizard-summary-title {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.wizard-summary-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--tx2);
+  margin-bottom: 3px;
+}
+
+.wizard-summary-total {
+  font-weight: 700;
+  color: var(--tx);
+  border-top: 1px solid var(--bd);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+
+.wizard-summary-grand-row {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Modal Styles */
+.wizard-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.wizard-modal-content {
+  background: var(--sf);
+  border-radius: var(--r);
+  width: 100%;
+  max-width: 1100px;
+  max-height: 90vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--s2);
+}
+
+.wizard-modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--bd);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wizard-modal-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--tx);
+}
+
+.wizard-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.wizard-modal-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--bd);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Responsive */
+@media (max-width: 767px) {
+  .wizard-header,
+  .wizard-row {
+    grid-template-columns: 30px 80px 85px 55px 50px 55px 50px 70px 70px 70px 24px 28px;
+    font-size: 9px;
+  }
+
+  .wizard-input,
+  .wizard-select {
+    font-size: 8px;
+    padding: 2px;
+  }
+
+  .wizard-summary {
+    grid-template-columns: 1fr;
+  }
+}

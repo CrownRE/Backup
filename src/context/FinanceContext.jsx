@@ -14,6 +14,7 @@ const STATUS_PERMISSION = {
   Cleared:                "canClear",
   Returned:               "canReturn",
   Waived:                 "canWaive",
+  Voided:                 "canVoidCheque",
 };
 
 const FinanceCtx = createContext(null);
@@ -119,6 +120,10 @@ export function FinanceProvider({ role, children }) {
       setCheques((cs) => cs.map((c) => (c.id === chequeData.id ? chequeData : c)));
     } else {
       setCheques((cs) => {
+        // Auto-stamp depositDate on first transition to Deposited
+        if (updated.status === "Deposited" && !updated.depositDate) {
+          updated = { ...updated, depositDate: TODAY };
+        }
         // Auto-stamp clearedAt + monthRef on first transition to Cleared
         if (updated.status === "Cleared" && !updated.clearedAt) {
           const monthKey = TODAY.slice(0, 7);

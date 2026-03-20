@@ -23,7 +23,7 @@ function buildStatement(tenant, contract, deductions, totalDeductions, refundAmo
     `Unit:     ${contract.unit}`,
     `Date:     ${today}`,
     "",
-    `Security Deposit Held:    AED ${fmt(contract.securityDeposit)}`,
+    `Security Deposit Held:    ${fmt(contract.securityDeposit)}`,
   ];
 
   const nonEmpty = deductions.filter((d) => (d.category || d.reason).trim() || parseFloat(d.amount));
@@ -31,13 +31,13 @@ function buildStatement(tenant, contract, deductions, totalDeductions, refundAmo
     lines.push("Deductions:");
     nonEmpty.forEach((d) => {
       const label = d.category === "Other" ? (d.reason || "Other") : (d.category || d.reason || "Deduction");
-      lines.push(`  - ${label}:${" ".repeat(Math.max(1, 20 - label.length))}AED ${fmt(parseFloat(d.amount) || 0)}`);
+      lines.push(`  - ${label}:${" ".repeat(Math.max(1, 20 - label.length))}${fmt(parseFloat(d.amount) || 0)}`);
     });
   }
 
-  lines.push(`  Total Deductions:         AED ${fmt(totalDeductions)}`);
+  lines.push(`  Total Deductions:         ${fmt(totalDeductions)}`);
   lines.push("");
-  lines.push(`Refund Amount:            AED ${fmt(refundAmount)}`);
+  lines.push(`Refund Amount:            ${fmt(refundAmount)}`);
 
   return lines.join("\n");
 }
@@ -123,18 +123,18 @@ export function SettleDepositDrawer({ tenant, contract, unit, onClose, isRevisio
           <div style={{ display: "flex", gap: 16, marginBottom: 14, fontSize: 12 }}>
             <div>
               <span style={{ color: "var(--tx3)" }}>Deposit Held</span><br />
-              <strong style={{ fontSize: 15 }}>AED {fmt(contract.securityDeposit)}</strong>
+              <strong style={{ fontSize: 15 }}>{fmt(contract.securityDeposit)}</strong>
             </div>
             <div>
               <span style={{ color: "var(--tx3)" }}>Total Deductions</span><br />
               <strong style={{ fontSize: 15, color: totalDeductions > 0 ? "#DC2626" : "var(--tx)" }}>
-                AED {fmt(totalDeductions)}
+                {fmt(totalDeductions)}
               </strong>
             </div>
             <div>
               <span style={{ color: "var(--tx3)" }}>Refund Amount</span><br />
               <strong style={{ fontSize: 15, color: refundAmount >= 0 ? "#15803D" : "#DC2626" }}>
-                AED {fmt(refundAmount)}
+                {fmt(refundAmount)}
               </strong>
             </div>
           </div>

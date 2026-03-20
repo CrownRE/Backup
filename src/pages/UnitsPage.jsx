@@ -3,7 +3,9 @@ import { useApp }     from "../context/AppContext";
 import { Badge }      from "../components/ui/Badge";
 import { fmt }        from "../utils/format";
 import { TODAY }      from "../utils/dates";
+import { getFloorShortLabel } from "../utils/floors";
 import { NewUnitDrawer } from "../components/units/NewUnitDrawer";
+import { EditUnitDrawer } from "../components/units/EditUnitDrawer";
 
 function LeadForm({ unit, onAdd, onClose }) {
   const [name,  setName]  = useState("");
@@ -66,6 +68,7 @@ export function UnitsView() {
   const [addUnitFor,   setAddUnitFor]   = useState(null);  // property for NewUnitDrawer
   const [bulkEdits,    setBulkEdits]    = useState(null);  // local copy for bulk editing
   const [showLeadFor,  setShowLeadFor]  = useState(null);  // unit id showing add-lead form
+  const [editUnit,     setEditUnit]     = useState(null);  // unit being edited
 
   // Enter bulk mode: clone current units for editing
   const enterBulk = () => {
@@ -190,6 +193,23 @@ export function UnitsView() {
               }}>
                 <div style={{ minWidth: 88, fontWeight: 700, fontSize: 12, color: "var(--ac)" }}>{u.no}</div>
                 <div style={{ fontSize: 11, color: "var(--tx3)", minWidth: 80 }}>{u.type}</div>
+                {u.floor && (
+                  <div 
+                    style={{ 
+                      fontSize: 10, 
+                      color: "var(--ac)", 
+                      minWidth: 30,
+                      background: "var(--acb)",
+                      padding: "2px 6px",
+                      borderRadius: 10,
+                      textAlign: "center",
+                      fontWeight: 600
+                    }}
+                    title={`Floor: ${u.floor}`}
+                  >
+                    {getFloorShortLabel(u.floor)}
+                  </div>
+                )}
                 <div style={{ fontSize: 11, color: "var(--tx3)", minWidth: 65 }}>{u.size.toLocaleString()} sqft</div>
                 <div style={{ flex: 1, fontSize: 12, color: u.status === "Vacant" ? "var(--tx3)" : "var(--tx)", fontStyle: u.status === "Vacant" ? "italic" : "normal" }}>
                   {u.status === "Occupied" ? u.tenant : "Vacant"}
@@ -207,6 +227,16 @@ export function UnitsView() {
                     {leads.filter((l) => l.unitId === u.id).length > 0
                       ? `Leads (${leads.filter((l) => l.unitId === u.id).length})`
                       : "+ Lead"}
+                  </button>
+                )}
+                {role === "admin" && (
+                  <button
+                    className="btn"
+                    style={{ fontSize: 10, padding: "2px 8px" }}
+                    onClick={(e) => { e.stopPropagation(); setEditUnit(u); }}
+                    title="Edit unit"
+                  >
+                    ✎ Edit
                   </button>
                 )}
               </div>
@@ -257,6 +287,15 @@ export function UnitsView() {
 
       {/* New Unit Drawer */}
       {addUnitFor && <NewUnitDrawer property={addUnitFor} onClose={() => setAddUnitFor(null)} />}
+
+      {/* Edit Unit Drawer */}
+      {editUnit && (
+        <EditUnitDrawer
+          unit={editUnit}
+          property={properties.find((p) => p.id === editUnit.propId)}
+          onClose={() => setEditUnit(null)}
+        />
+      )}
     </>
   );
 }

@@ -7,14 +7,23 @@ export function FileVatReturnDrawer({ owner, propNames, period, vatCollected, ch
 
   const today = new Date().toISOString().slice(0, 10);
 
-  const [vatFiled, setVatFiled] = useState(String(vatCollected));
-  const [ref,      setRef]      = useState("");
-  const [filedAt,  setFiledAt]  = useState(today);
-  const [error,    setError]    = useState("");
+  const [vatFiled,        setVatFiled]        = useState(String(vatCollected));
+  const [ref,             setRef]             = useState("");
+  const [filedAt,         setFiledAt]         = useState(today);
+  const [error,           setError]           = useState("");
+  const [confirmVariance, setConfirmVariance] = useState(false);
+
+  const parsedFiled  = parseFloat(vatFiled) || 0;
+  const variance     = parsedFiled - vatCollected;
+  const hasVariance  = Math.abs(variance) > 1;
 
   const handleSubmit = () => {
     if (!ref.trim()) { setError("Reference number is required."); return; }
     if (!filedAt)    { setError("Filing date is required."); return; }
+    if (hasVariance && !confirmVariance) {
+      setConfirmVariance(true);
+      return;
+    }
 
     const filed = {
       id:           `vr_${crypto.randomUUID()}`,
@@ -24,7 +33,7 @@ export function FileVatReturnDrawer({ owner, propNames, period, vatCollected, ch
       propNames,
       period,
       vatCollected,
-      vatFiled:     parseFloat(vatFiled) || 0,
+      vatFiled:     parsedFiled,
       ref:          ref.trim(),
       filedAt,
       status:       "Filed",
@@ -45,6 +54,14 @@ export function FileVatReturnDrawer({ owner, propNames, period, vatCollected, ch
 
         <div className="drw-bd">
           {error && <div className="al al-r" style={{ marginBottom: 10 }}>{error}</div>}
+
+          {confirmVariance && (
+            <div className="al al-r" style={{ marginBottom: 10 }}>
+              <strong>Variance of {fmt(Math.abs(variance))} detected.</strong><br />
+              VAT filed ({fmt(parsedFiled)}) differs from collected ({fmt(vatCollected)}).
+              Click Submit again to confirm this discrepancy and file anyway.
+            </div>
+          )}
 
           <div style={{ fontSize: 12, color: "var(--tx2)", marginBottom: 14, lineHeight: 1.5 }}>
             <strong>{owner.name}</strong>{owner.trn && ` · TRN ${owner.trn}`}<br />
@@ -67,9 +84,20 @@ export function FileVatReturnDrawer({ owner, propNames, period, vatCollected, ch
               className="form-in"
               type="number"
               value={vatFiled}
-              onChange={(e) => setVatFiled(e.target.value)}
+              style={{ borderColor: hasVariance ? "#DC2626" : undefined }}
+              onChange={(e) => { setVatFiled(e.target.value); setConfirmVariance(false); }}
             />
           </div>
+          {hasVariance && (
+            <div style={{ fontSize: 11, color: "#DC2626", marginBottom: 8, paddingLeft: 2 }}>
+              Variance: {variance > 0 ? "+" : ""}{fmt(variance)} vs collected — confirm this is intentional before submitting.
+            </div>
+          )}
+          {!hasVariance && parsedFiled > 0 && (
+            <div style={{ fontSize: 11, color: "#15803D", marginBottom: 8, paddingLeft: 2 }}>
+              ✓ Filed amount matches collected — reconciled.
+            </div>
+          )}
           <div className="form-row">
             <div className="form-lb">Tax Authority Ref. No. *</div>
             <input

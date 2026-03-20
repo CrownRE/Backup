@@ -121,7 +121,7 @@ export function Topbar() {
             title="Select owner identity"
           >
             <option value="">— Select Owner —</option>
-            {owners.map((o) => (
+            {owners.filter((o) => !o.isCompany).map((o) => (
               <option key={o.id} value={o.name}>{o.name}</option>
             ))}
           </select>

@@ -4,11 +4,12 @@ import { Badge }            from "../ui/Badge";
 import { validateTransfer } from "../../utils/businessRules";
 
 export function TransferModal({ transfer, onClose, onUpdate }) {
-  const [method,  setMethod]  = useState(transfer.method || "bank");
-  const [ref,     setRef]     = useState(transfer.ref || "");
-  const [note,    setNote]    = useState(transfer.note || "");
-  const [preview, setPreview] = useState(null);
-  const [error,   setError]   = useState("");
+  const [method,        setMethod]        = useState(transfer.method || "bank");
+  const [ref,           setRef]           = useState(transfer.ref || "");
+  const [note,          setNote]          = useState(transfer.note || "");
+  const [relatedPeriod, setRelatedPeriod] = useState(transfer.relatedPeriod || "");
+  const [preview,       setPreview]       = useState(null);
+  const [error,         setError]         = useState("");
   const fileRef = useRef();
 
   const handleFile = (e) => {
@@ -22,7 +23,11 @@ export function TransferModal({ transfer, onClose, onUpdate }) {
   const confirm = () => {
     const check = validateTransfer({ method, ref, slip: preview });
     if (!check.ok) { setError(check.reason); return; }
-    onUpdate({ ...transfer, method, ref, note, status: "Transferred", slip: preview });
+    if (relatedPeriod && !/^\d{4}-\d{2}$/.test(relatedPeriod)) {
+      setError("Statement period must be in YYYY-MM format (e.g. 2026-01).");
+      return;
+    }
+    onUpdate({ ...transfer, method, ref, note, relatedPeriod: relatedPeriod || undefined, status: "Transferred", slip: preview });
     onClose();
   };
 
@@ -74,6 +79,17 @@ export function TransferModal({ transfer, onClose, onUpdate }) {
               }
             </div>
             <input ref={fileRef} type="file" accept="image/*,application/pdf" style={{ display: "none" }} onChange={handleFile} />
+          </div>
+
+          {/* Statement Period */}
+          <div className="form-row">
+            <div className="form-lb">Statement Period (YYYY-MM)</div>
+            <input
+              className="form-in"
+              placeholder="e.g. 2026-01 — links to owner statement for reconciliation"
+              value={relatedPeriod}
+              onChange={(e) => setRelatedPeriod(e.target.value)}
+            />
           </div>
 
           {/* Notes */}

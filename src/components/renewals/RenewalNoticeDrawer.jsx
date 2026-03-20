@@ -183,7 +183,7 @@ export function RenewalNoticeDrawer({ tenant, contract, type = "renewal", onClos
             <textarea
               className="form-in"
               rows={2}
-              placeholder="e.g. Please bring original Emirates ID on renewal…"
+              placeholder="e.g. Please contact us to arrange the signing appointment…"
               value={extraNotes}
               onChange={(e) => { setManualEdit(false); setExtraNotes(e.target.value); }}
               style={{ resize: "vertical" }}

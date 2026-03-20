@@ -1,11 +1,10 @@
-import { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useApp, useNav } from "../../context/AppContext";
-import { Badge }         from "../ui/Badge";
-import { VTog, SortTh }  from "../ui/Badge";
+import { Badge, VTog, SortTh, EmptyState } from "../ui/Badge";
 import { ChequeDrawer }  from "./ChequeDrawer";
 import { fmt }           from "../../utils/format";
 import { TODAY, MONTHS, dStr } from "../../utils/dates";
-import { isOverdue }     from "../../utils/businessRules";
+import { isOverdue, canTransition, can } from "../../utils/businessRules";
 import { buildChequeHierarchy } from "../../utils/cheques";
 
 
@@ -85,6 +84,125 @@ function buildRangeLabel(view, viewDate, range) {
   return "";
 }
 
+/**
+ * Memoized row component for cheque display.
+ * Prevents unnecessary re-renders when other rows change.
+ */
+const ChequeRow = React.memo(function ChequeRow({ 
+  cheque, 
+  isDepositsQueue, 
+  bulkSelected, 
+  onToggleBulk, 
+  onSelect,
+  paymentIndexMap,
+  filedKeys
+}) {
+  const overdue = cheque.status === "Upcoming" && isOverdue(cheque.due);
+  const urgentNotice = isUrgentGivenNotice(cheque);
+  const courtCase = filedKeys.has(`${cheque.tenant}|${cheque.unit}`) && cheque.status === "Returned";
+  const displayStatus = courtCase ? "Court Case" : cheque.status;
+  const pmt = paymentIndexMap[cheque.id];
+
+  return (
+    <tr
+      onClick={() => onSelect(cheque)}
+      className={courtCase ? "row-court" : overdue || urgentNotice ? "row-urgent" : ""}
+    >
+      {isDepositsQueue && (
+        <td style={{ textAlign: "center", width: 32 }} onClick={(e) => e.stopPropagation()}>
+          {!cheque.isDeposit && (
+            <input
+              type="checkbox"
+              checked={bulkSelected.has(cheque.id)}
+              onChange={() => onToggleBulk(cheque.id)}
+            />
+          )}
+        </td>
+      )}
+      <td>
+        <div className="td-m">
+          {cheque.unit} · {cheque.prop}
+          {cheque.isDeposit   && <span className="chip chip-teal">DEPOSIT</span>}
+          {overdue            && <span className="chip chip-red">OVERDUE</span>}
+          {urgentNotice       && <span className="chip chip-orange">FOLLOW UP</span>}
+          {courtCase          && <span className="chip chip-purple">COURT</span>}
+        </div>
+        <div className="td-s">{cheque.tenant}</div>
+        {pmt && (
+          <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 1 }}>
+            {ordinal(pmt.idx)} of {pmt.total}
+          </div>
+        )}
+      </td>
+      <td className="td-a">
+        {fmt(cheque.totalWithVat || cheque.amount)}
+        {cheque.vatAmount > 0 && (
+          <div style={{ fontSize: 10, color: "var(--tx3)", fontWeight: 400, marginTop: 1 }}>
+            incl. {fmt(cheque.vatAmount)} VAT
+          </div>
+        )}
+      </td>
+      <td>
+        <DaysLabel due={cheque.due} status={cheque.status} noticeDeadline={cheque.noticeDeadline} />
+        <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 1 }}>
+          {cheque.status === "Given Notice" && cheque.noticeDeadline
+            ? `deadline: ${cheque.noticeDeadline}`
+            : cheque.due}
+        </div>
+        {cheque.status === "Replaced" && cheque.replacedBy && (
+          <div style={{ fontSize: 10, color: "#92400E", marginTop: 1 }}>
+            → replaced by {cheque.replacedBy.no} · due {cheque.replacedBy.due}
+          </div>
+        )}
+        {cheque.status === "Partial Paid" && cheque.partialInfo && (
+          <div style={{ fontSize: 10, color: "#0369A1", marginTop: 1 }}>
+            → {fmt(cheque.partialInfo.paid)} collected · {fmt(cheque.partialInfo.balance)} due {cheque.partialInfo.balanceDue}
+          </div>
+        )}
+      </td>
+      <td style={{ fontFamily: "monospace", fontSize: 12 }}>{cheque.no}</td>
+      <td><Badge s={displayStatus} /></td>
+    </tr>
+  );
+});
+
+/**
+ * Memoized sub-row component for substituted cheques.
+ */
+const SubChequeRow = React.memo(function SubChequeRow({ 
+  cheque, 
+  isDepositsQueue,
+  filedKeys
+}) {
+  const displayStatus = filedKeys.has(`${cheque.tenant}|${cheque.unit}`) && cheque.status === "Returned" 
+    ? "Court Case" 
+    : cheque.status;
+
+  return (
+    <tr style={{ background: "var(--sf2)", opacity: 0.9 }}>
+      {isDepositsQueue && <td />}
+      <td>
+        <div className="td-m" style={{ fontSize: 11, paddingLeft: 14 }}>↳ {cheque.unit} · {cheque.prop}</div>
+        <div className="td-s">{cheque.tenant}</div>
+      </td>
+      <td className="td-a">
+        {fmt(cheque.totalWithVat || cheque.amount)}
+        {cheque.vatAmount > 0 && (
+          <div style={{ fontSize: 10, color: "var(--tx3)", fontWeight: 400, marginTop: 1 }}>
+            incl. {fmt(cheque.vatAmount)} VAT
+          </div>
+        )}
+      </td>
+      <td>
+        <DaysLabel due={cheque.due} status={cheque.status} noticeDeadline={cheque.noticeDeadline} />
+        <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 1 }}>{cheque.due}</div>
+      </td>
+      <td style={{ fontFamily: "monospace", fontSize: 12 }}>{cheque.no}</td>
+      <td><Badge s={displayStatus} /></td>
+    </tr>
+  );
+});
+
 export function ChequesTable({ title, filter, showViewToggle, pageId }) {
   const { cheques, updateCheque, role, tenants, courts, properties } = useApp();
   const { navParam } = useNav();
@@ -110,6 +228,7 @@ export function ChequesTable({ title, filter, showViewToggle, pageId }) {
   const [showFilters,  setShowFilters] = useState(false);
   // Bulk deposit selection (deposits queue only)
   const [bulkSelected, setBulkSelected] = useState(new Set());
+  const [bulkResult,   setBulkResult]   = useState(null);
 
   const isDepositsQueue = pageId === "deposits";
 
@@ -210,18 +329,53 @@ export function ChequesTable({ title, filter, showViewToggle, pageId }) {
   const updateAndSync = (updated) => { updateCheque(updated); setSelected(updated); };
 
   const handleBulkDeposit = () => {
+    const toDeposit = [];
+    const errors = [];
+
     bulkSelected.forEach((id) => {
       const c = cheques.find((ch) => ch.id === id);
-      if (c) updateCheque({ ...c, status: "Deposited" });
+      if (!c) return;
+
+      // Check transition validity
+      const t = canTransition(c.status, "Deposited");
+      if (!t.ok) {
+        errors.push(`${c.no}: ${t.reason}`);
+        return;
+      }
+
+      // Check permission
+      if (!can(role, "canDeposit")) {
+        errors.push(`${c.no}: Insufficient permissions to deposit.`);
+        return;
+      }
+
+      toDeposit.push(c);
+    });
+
+    if (errors.length > 0) {
+      alert("Cannot deposit some cheques:\n\n" + errors.join("\n"));
+      return;
+    }
+
+    const succeeded = [];
+    const failed    = [];
+    toDeposit.forEach((c) => {
+      try {
+        updateCheque({ ...c, status: "Deposited" });
+        succeeded.push(c.no);
+      } catch {
+        failed.push(c.no);
+      }
     });
     setBulkSelected(new Set());
+    setBulkResult({ succeeded: succeeded.length, failed });
   };
 
-  const toggleBulk = (id) => setBulkSelected((prev) => {
+  const toggleBulk = useCallback((id) => setBulkSelected((prev) => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
-  });
+  }), []);
 
   const toggleBulkAll = () => {
     const rentItems = filtered.filter((c) => !c.isDeposit);
@@ -361,6 +515,13 @@ export function ChequesTable({ title, filter, showViewToggle, pageId }) {
 
   return (
     <>
+      {bulkResult && (
+        <div className={`al al-${bulkResult.failed.length > 0 ? "r" : "b"}`} style={{ marginBottom: 8 }}>
+          {bulkResult.succeeded} cheque{bulkResult.succeeded !== 1 ? "s" : ""} deposited.
+          {bulkResult.failed.length > 0 && ` Failed: ${bulkResult.failed.join(", ")}.`}
+          <button className="btn" style={{ marginLeft: 10, fontSize: 11 }} onClick={() => setBulkResult(null)}>✕</button>
+        </div>
+      )}
       <div className="card">
         {/* Header */}
         <div className="card-h">
@@ -516,8 +677,8 @@ export function ChequesTable({ title, filter, showViewToggle, pageId }) {
             {filtered.length === 0 && (
               <tbody>
                 <tr>
-                  <td colSpan={isDepositsQueue ? 6 : 5} style={{ textAlign: "center", color: "var(--tx3)", padding: 24 }}>
-                    No cheques {emptyMsg}.
+                  <td colSpan={isDepositsQueue ? 6 : 5}>
+                    <EmptyState icon="🧾" message={`No cheques ${emptyMsg}`} />
                   </td>
                 </tr>
               </tbody>
@@ -537,119 +698,27 @@ export function ChequesTable({ title, filter, showViewToggle, pageId }) {
                   const { subsByParent, rootItems } = buildChequeHierarchy(items);
 
                   return rootItems.flatMap((c) => {
-                    const overdue       = c.status === "Upcoming" && isOverdue(c.due);
-                    const urgentNotice  = isUrgentGivenNotice(c);
-                    const courtCase     = isCourtCase(c);
-                    const displayStatus = getDisplayStatus(c);
-                    const pmt           = paymentIndexMap[c.id];
-
-                    const mainRow = (
-                      <tr
+                    const subs = subsByParent[c.id] || [];
+                    return [
+                      <ChequeRow
                         key={c.id}
-                        onClick={() => setSelected(c)}
-                        style={
-                          courtCase    ? { background: "rgba(126,34,206,0.05)" } :
-                          overdue || urgentNotice ? { background: "rgba(239,68,68,0.05)" } : {}
-                        }
-                      >
-                        {isDepositsQueue && (
-                          <td style={{ textAlign: "center", width: 32 }} onClick={(e) => e.stopPropagation()}>
-                            {!c.isDeposit && (
-                              <input
-                                type="checkbox"
-                                checked={bulkSelected.has(c.id)}
-                                onChange={() => toggleBulk(c.id)}
-                              />
-                            )}
-                          </td>
-                        )}
-                        <td>
-                          <div className="td-m">
-                            {c.unit} · {c.prop}
-                            {c.isDeposit && (
-                              <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 700, color: "#0f766e", background: "#CCFBF1", padding: "1px 5px", borderRadius: 4 }}>
-                                DEPOSIT
-                              </span>
-                            )}
-                            {overdue && (
-                              <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 700, color: "#DC2626", background: "#FEF2F2", padding: "1px 5px", borderRadius: 4 }}>
-                                OVERDUE
-                              </span>
-                            )}
-                            {urgentNotice && (
-                              <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 700, color: "#C2410C", background: "#FFF7ED", padding: "1px 5px", borderRadius: 4 }}>
-                                FOLLOW UP
-                              </span>
-                            )}
-                            {courtCase && (
-                              <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 700, color: "#7E22CE", background: "#FDF4FF", padding: "1px 5px", borderRadius: 4 }}>
-                                COURT
-                              </span>
-                            )}
-                          </div>
-                          <div className="td-s">{c.tenant}</div>
-                          {pmt && (
-                            <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 1 }}>
-                              {ordinal(pmt.idx)} of {pmt.total}
-                            </div>
-                          )}
-                        </td>
-                        <td className="td-a">
-                          {fmt(c.totalWithVat || c.amount)}
-                          {c.vatAmount > 0 && (
-                            <div style={{ fontSize: 10, color: "var(--tx3)", fontWeight: 400, marginTop: 1 }}>
-                              incl. {fmt(c.vatAmount)} VAT
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <DaysLabel due={c.due} status={c.status} noticeDeadline={c.noticeDeadline} />
-                          <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 1 }}>
-                            {c.status === "Given Notice" && c.noticeDeadline
-                              ? `deadline: ${c.noticeDeadline}`
-                              : c.due}
-                          </div>
-                          {c.status === "Replaced" && c.replacedBy && (
-                            <div style={{ fontSize: 10, color: "#92400E", marginTop: 1 }}>
-                              → replaced by {c.replacedBy.no} · due {c.replacedBy.due}
-                            </div>
-                          )}
-                          {c.status === "Partial Paid" && c.partialInfo && (
-                            <div style={{ fontSize: 10, color: "#0369A1", marginTop: 1 }}>
-                              → {fmt(c.partialInfo.paid)} collected · {fmt(c.partialInfo.balance)} due {c.partialInfo.balanceDue}
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ fontFamily: "monospace", fontSize: 12 }}>{c.no}</td>
-                        <td><Badge s={displayStatus} /></td>
-                      </tr>
-                    );
-
-                    const subRows = (subsByParent[c.id] || []).map((sub) => (
-                      <tr key={sub.id} onClick={() => setSelected(sub)} style={{ background: "var(--sf2)", opacity: 0.9 }}>
-                        {isDepositsQueue && <td />}
-                        <td>
-                          <div className="td-m" style={{ fontSize: 11, paddingLeft: 14 }}>↳ {sub.unit} · {sub.prop}</div>
-                          <div className="td-s">{sub.tenant}</div>
-                        </td>
-                        <td className="td-a">
-                          {fmt(sub.totalWithVat || sub.amount)}
-                          {sub.vatAmount > 0 && (
-                            <div style={{ fontSize: 10, color: "var(--tx3)", fontWeight: 400, marginTop: 1 }}>
-                              incl. {fmt(sub.vatAmount)} VAT
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <DaysLabel due={sub.due} status={sub.status} noticeDeadline={sub.noticeDeadline} />
-                          <div style={{ fontSize: 10, color: "var(--tx3)", marginTop: 1 }}>{sub.due}</div>
-                        </td>
-                        <td style={{ fontFamily: "monospace", fontSize: 12 }}>{sub.no}</td>
-                        <td><Badge s={getDisplayStatus(sub)} /></td>
-                      </tr>
-                    ));
-
-                    return [mainRow, ...subRows];
+                        cheque={c}
+                        isDepositsQueue={isDepositsQueue}
+                        bulkSelected={bulkSelected}
+                        onToggleBulk={toggleBulk}
+                        onSelect={setSelected}
+                        paymentIndexMap={paymentIndexMap}
+                        filedKeys={filedKeys}
+                      />,
+                      ...subs.map((sub) => (
+                        <SubChequeRow
+                          key={sub.id}
+                          cheque={sub}
+                          isDepositsQueue={isDepositsQueue}
+                          filedKeys={filedKeys}
+                        />
+                      )),
+                    ];
                   });
                 })()}
               </tbody>

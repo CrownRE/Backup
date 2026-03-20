@@ -117,9 +117,36 @@ export function filterPropertiesForOwner(properties, ownerName) {
   return properties.filter((p) => p.owners.some((o) => o.name === ownerName));
 }
 
-export function getOwnerStake(property, ownerName) {
+export function getOwnerStake(property, ownerName, asOfDate = null) {
   const stake = property.owners.find((o) => o.name === ownerName);
-  return stake ? stake.pct : 0;
+  if (!stake) return 0;
+  
+  // If no date specified, return current stake
+  if (!asOfDate) return stake.pct;
+  
+  // Check if owner has a revenue start date
+  // If asOfDate is before revenueStartDate, owner gets 0% (not eligible yet)
+  // If asOfDate is on/after revenueStartDate, owner gets their stake %
+  if (stake.revenueStartDate) {
+    const revenueStart = new Date(stake.revenueStartDate);
+    const checkDate = new Date(asOfDate);
+    
+    // If checking a specific month (YYYY-MM format), treat as end of month
+    // or if checking a full date, compare directly
+    if (asOfDate.length === 7) { // YYYY-MM format
+      const [year, month] = asOfDate.split('-');
+      const monthEnd = new Date(parseInt(year), parseInt(month), 0); // Last day of month
+      if (monthEnd < revenueStart) {
+        return 0; // Entire month is before revenue start
+      }
+    } else {
+      if (checkDate < revenueStart) {
+        return 0; // Date is before revenue start
+      }
+    }
+  }
+  
+  return stake.pct;
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -173,10 +200,10 @@ export function conflictWarning(property) {
 // RULE 8 — CHEQUE STATUS FLOW (valid transitions)
 // ─────────────────────────────────────────────────────────────────
 export const VALID_TRANSITIONS = {
-  Upcoming:             ["Collected", "Amended", "Cash Paid", "Given Notice"],
-  "Replacement Chq":    ["Collected", "Amended", "Cash Paid", "Given Notice"],
+  Upcoming:             ["Collected", "Amended", "Cash Paid", "Given Notice", "Voided"],
+  "Replacement Chq":    ["Collected", "Amended", "Cash Paid", "Given Notice", "Voided"],
   "Given Notice":       ["Collected", "Cash Paid"],
-  Collected:            ["Deposited", "Amended", "Cash Paid"],
+  Collected:            ["Deposited", "Amended", "Cash Paid", "Voided"],
   Deposited:            ["Pending Verification", "Verified", "Returned"],
   "Pending Verification": ["Verified", "Cleared", "Returned"],
   Verified:             ["Cleared", "Returned"], // manager approved → cleared; or returned if bank bounces after verification
@@ -185,6 +212,7 @@ export const VALID_TRANSITIONS = {
   "Partial Paid":       [],                     // terminal state — partial collected, balance cheque issued
   Cleared:              [],                     // terminal state
   "Cash Paid":          [],                     // terminal state
+  Voided:               [],                     // terminal state — cheque returned to tenant before bank deposit
   Amended:              ["Collected"],
 };
 
@@ -255,12 +283,14 @@ export const urgencyColor = (days) =>
   : "var(--tx)";
 
 // ─────────────────────────────────────────────────────────────────
-// RULE 12 — GRACE PERIOD
+// RULE 12 — LATE PAYMENT GRACE PERIOD (for penalty calculation)
 // Overdue = due date passed with no Collected status.
-// Grace period: 5 calendar days after due date.
+// Late payment grace: 5 calendar days after due date before penalties.
 // After grace: auto-escalate to legal queue.
+// NOTE: This is different from contract.gracePeriodDays which is the
+//       pre-lease booking period for tenant move-in preparation.
 // ─────────────────────────────────────────────────────────────────
-export const GRACE_PERIOD_DAYS = 5;
+export const LATE_PAYMENT_GRACE_DAYS = 5;
 
 export function isOverdue(dueDateStr, today = TODAY) {
   return dueDateStr < today;
@@ -273,7 +303,7 @@ export function daysOverdue(dueDateStr, today = TODAY) {
 }
 
 export function pastGracePeriod(dueDateStr, today = TODAY) {
-  return daysOverdue(dueDateStr, today) > GRACE_PERIOD_DAYS;
+  return daysOverdue(dueDateStr, today) > LATE_PAYMENT_GRACE_DAYS;
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -284,6 +314,7 @@ export const PERMISSIONS = {
     canCollect: true, canDeposit: true, canAmend: true,
     canClear: true, canReturn: true, canWaive: true,
     canVerify: true, canViewAll: true, canManageUsers: true,
+    canVoidCheque: true,
   },
   leasing: {
     canCollect: true, canDeposit: false, canAmend: true,
@@ -302,7 +333,8 @@ export const PERMISSIONS = {
   },
   owner: {
     canCollect: false, canDeposit: false, canAmend: false,
-    canClear: false, canReturn: false, canWaive: false,
+    canClear: true,  // owners confirm receipt on Verified cheques in OwnerDashboard
+    canReturn: false, canWaive: false,
     canVerify: false, canViewAll: false, canManageUsers: false,
   },
 };
@@ -353,5 +385,38 @@ export function canReactivateContract(contract, contracts, units) {
 export function canRevertAmendment(contract) {
   if (!contract.previousRent)
     return { ok: false, reason: "No previous rent recorded. Amend the contract first." };
+  return { ok: true };
+}
+
+// ─────────────────────────────────────────────────────────────────
+// RULE 17 — OWNERSHIP TOTAL VALIDATION
+// property.owners[] stakes must sum to exactly 100%.
+// Call before saving any property or equity transfer.
+// ─────────────────────────────────────────────────────────────────
+export function validateOwnershipTotal(owners) {
+  if (!owners || owners.length === 0)
+    return { ok: false, reason: "Property must have at least one owner." };
+  const total = owners.reduce((sum, o) => sum + (o.pct || 0), 0);
+  if (Math.abs(total - 100) > 0.001)
+    return { ok: false, reason: `Ownership stakes sum to ${total}% — must equal exactly 100%.` };
+  return { ok: true };
+}
+
+// ─────────────────────────────────────────────────────────────────
+// RULE 18 — EQUITY TRANSFER VALIDATION
+// Validates that a transfer can proceed before mutating ownership.
+// ─────────────────────────────────────────────────────────────────
+export function validateEquityTransfer({ property, fromName, toName, percentage }) {
+  if (!fromName || !toName)
+    return { ok: false, reason: "Both transferring owner and receiving owner are required." };
+  if (fromName === toName)
+    return { ok: false, reason: "Transferring and receiving owner must be different." };
+  if (!percentage || percentage <= 0 || percentage > 100)
+    return { ok: false, reason: "Transfer percentage must be between 0.01% and 100%." };
+  const fromStake = property.owners.find((o) => o.name === fromName);
+  if (!fromStake)
+    return { ok: false, reason: `${fromName} is not an owner of this property.` };
+  if (fromStake.pct < percentage)
+    return { ok: false, reason: `${fromName} only holds ${fromStake.pct}% — cannot transfer ${percentage}%.` };
   return { ok: true };
 }

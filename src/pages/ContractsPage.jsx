@@ -1,21 +1,26 @@
 import { useState, useMemo, useEffect } from "react";
 import { useApp }                      from "../context/AppContext";
 import { useNav }                      from "../context/AppContext";
+import { usePermission }               from "../hooks/usePermission";
 import { Badge, EmptyState, VTog }     from "../components/ui/Badge";
 import { fmt }                         from "../utils/format";
 import { TODAY, daysUntil, addDays }   from "../utils/dates";
 import { RenewalLeaseDrawer }          from "../components/leases/RenewalLeaseDrawer";
 import { TerminateContractDrawer }     from "../components/leases/TerminateContractDrawer";
+import { AttestContractDrawer }        from "../components/leases/AttestContractDrawer";
 import { ReactivateContractDrawer }   from "../components/leases/ReactivateContractDrawer";
 import { AmendContractDrawer }         from "../components/leases/AmendContractDrawer";
 import { RevertAmendmentDrawer }      from "../components/leases/RevertAmendmentDrawer";
+import { EditContractDrawer }         from "../components/leases/EditContractDrawer";
+import { ContractDetailDrawer }      from "../components/leases/ContractDetailDrawer";
 import { RenewalsTable }               from "../components/renewals/RenewalsTable";
 import { NoticesArchive }              from "../components/renewals/NoticesArchive";
 import { PropertyFilter }             from "../components/filters/PropertyFilter";
 import { StatusButtonGroup }          from "../components/filters/StatusButtonGroup";
 
 export function ContractsPage() {
-  const { contracts, tenants, properties, role } = useApp();
+  const { contracts, tenants, properties, role, cheques, setCheques, setContracts, setUnits, setTenants } = useApp();
+  const { canForceDelete } = usePermission();
   const { setNav } = useNav();
 
   const [contractTab,     setContractTab]     = useState("contracts"); // "contracts" | "renewals"
@@ -28,6 +33,36 @@ export function ContractsPage() {
   const [reactivateFor, setReactivateFor] = useState(null);
   const [amendFor,       setAmendFor]       = useState(null);
   const [revertAmendFor, setRevertAmendFor] = useState(null);
+  const [attestFor,      setAttestFor]      = useState(null);
+  const [editFor,        setEditFor]        = useState(null);
+  const [detailFor,      setDetailFor]      = useState(null);
+  const [deleteTarget,   setDeleteTarget]   = useState(null);
+
+  const getContractCheques = (c) => cheques.filter(ch =>
+    ch.contractId === c.id ||
+    (!ch.contractId && ch.tenant === c.tenant &&
+      ch.due >= c.leaseStart && ch.due <= c.leaseEnd)
+  );
+
+  const handleForceDelete = () => {
+    const c = deleteTarget.contract;
+    setCheques(cs => cs.filter(ch =>
+      !(ch.contractId === c.id ||
+        (!ch.contractId && ch.tenant === c.tenant &&
+          ch.due >= c.leaseStart && ch.due <= c.leaseEnd))
+    ));
+    setContracts(cs => cs.filter(ct => ct.id !== c.id));
+    const unitIds = [c.unitId, ...(c.additionalUnitIds || [])].filter(Boolean);
+    setUnits(us => us.map(u =>
+      unitIds.includes(u.id) ? { ...u, status: "Vacant" } : u
+    ));
+    setTenants(ts => ts.map(t =>
+      t.id === c.tenantId && t.activeContractId === c.id
+        ? { ...t, activeContractId: null }
+        : t
+    ));
+    setDeleteTarget(null);
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 150);
@@ -138,19 +173,23 @@ export function ContractsPage() {
               {filtered.map((c) => {
                 const t       = getTenant(c);
                 const ejari   = isEjariAlert(c);
+                const unitLabel = [c.unit, ...(c.additionalUnitNames || []), ...(c.subUnits?.map(s => s.unit) || [])].filter(Boolean).join(", ");
                 return (
-                  <tr key={c.id} style={ejari ? { background: "rgba(220,38,38,0.04)" } : {}}>
+                  <tr key={c.id}
+                    style={{ cursor: "pointer", ...(ejari ? { background: "rgba(220,38,38,0.04)" } : {}) }}
+                    onClick={() => setDetailFor({ contract: c, tenant: t })}
+                  >
                     <td>
                       <div
                         className="td-m"
                         style={{ cursor: "pointer", color: "var(--ac)", textDecoration: "underline" }}
-                        onClick={() => setNav("tenants", { openTenantId: c.tenantId })}
+                        onClick={(e) => { e.stopPropagation(); setNav("tenants", { openTenantId: c.tenantId }); }}
                         title="Go to tenant details"
                       >
                         {c.tenant}
                       </div>
                     </td>
-                    <td style={{ fontFamily: "monospace", fontSize: 12 }}>{c.unit}</td>
+                    <td style={{ fontFamily: "monospace", fontSize: 12 }}>{unitLabel}</td>
                     <td style={{ fontSize: 12 }}>{c.prop}</td>
                     <td style={{ fontFamily: "monospace", fontSize: 11 }}>
                       {c.contractNo ? (
@@ -192,8 +231,32 @@ export function ContractsPage() {
                       ) : "—"}
                     </td>
                     {canAct && (
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                          {["Active", "Pending"].includes(c.status) && role === "admin" && t && (
+                            <button
+                              className="btn"
+                              style={{ fontSize: 10, padding: "3px 8px", color: "#7C3AED", borderColor: "#DDD6FE" }}
+                              onClick={() => setEditFor({ tenant: t, contract: c })}
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {canForceDelete && (() => {
+                            const cCheques = getContractCheques(c);
+                            const hasCollected = cCheques.some(ch => ch.status === "Collected");
+                            return (
+                              <button
+                                className="btn"
+                                style={{ fontSize: 10, padding: "3px 8px", background: hasCollected ? undefined : "#DC2626", color: hasCollected ? "#DC2626" : "#fff", borderColor: "#FECACA", opacity: hasCollected ? 0.4 : 1 }}
+                                disabled={hasCollected}
+                                title={hasCollected ? "Cannot delete: cheques have been collected" : "Force delete this contract"}
+                                onClick={() => setDeleteTarget({ contract: c, chequeCount: cCheques.length })}
+                              >
+                                Delete
+                              </button>
+                            );
+                          })()}
                           {c.status === "Active" && c.daysLeft <= 90 && t && (
                             <button
                               className="btn btn-p"
@@ -219,6 +282,15 @@ export function ContractsPage() {
                               onClick={() => setRevertAmendFor(c)}
                             >
                               Revert Amend
+                            </button>
+                          )}
+                          {c.status === "Pending" && canAct && t && (
+                            <button
+                              className="btn btn-p"
+                              style={{ fontSize: 10, padding: "3px 8px" }}
+                              onClick={() => setAttestFor({ tenant: t, contract: c })}
+                            >
+                              Complete Attestation
                             </button>
                           )}
                           {["Active", "Pending"].includes(c.status) && canTerminate && t && (
@@ -260,6 +332,13 @@ export function ContractsPage() {
 
       </>}
 
+      {attestFor && (
+        <AttestContractDrawer
+          contract={attestFor.contract}
+          tenant={attestFor.tenant}
+          onClose={() => setAttestFor(null)}
+        />
+      )}
       {renewalFor && (
         <RenewalLeaseDrawer
           tenant={renewalFor.tenant}
@@ -292,6 +371,45 @@ export function ContractsPage() {
           contract={revertAmendFor}
           onClose={() => setRevertAmendFor(null)}
         />
+      )}
+      {editFor && (
+        <EditContractDrawer
+          tenant={editFor.tenant}
+          contract={editFor.contract}
+          onClose={() => setEditFor(null)}
+        />
+      )}
+      {detailFor && (
+        <ContractDetailDrawer
+          contract={detailFor.contract}
+          tenant={detailFor.tenant}
+          onClose={() => setDetailFor(null)}
+        />
+      )}
+      {deleteTarget && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 9999,
+          display: "flex", alignItems: "center", justifyContent: "center" }}
+          onClick={() => setDeleteTarget(null)}>
+          <div style={{ background: "var(--bg)", border: "1px solid var(--bd)", borderRadius: 8,
+            padding: 24, minWidth: 320, maxWidth: 420 }}
+            onClick={e => e.stopPropagation()}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12, color: "#DC2626" }}>
+              Force Delete Contract
+            </div>
+            <div style={{ fontSize: 12, color: "var(--tx2)", marginBottom: 16, lineHeight: 1.6 }}>
+              This will permanently delete:<br/>
+              <strong>{deleteTarget.contract.unit}</strong> — {deleteTarget.contract.tenant}<br/>
+              <strong>{deleteTarget.chequeCount} cheque{deleteTarget.chequeCount !== 1 ? "s" : ""}</strong> (all statuses)<br/>
+              Unit will be reset to <strong>Vacant</strong>.
+              <br/><br/>
+              <span style={{ color: "#DC2626" }}>This cannot be undone.</span>
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <button className="btn" onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button className="btn" style={{ background: "#DC2626", color: "#fff", border: "none" }} onClick={handleForceDelete}>Delete Permanently</button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

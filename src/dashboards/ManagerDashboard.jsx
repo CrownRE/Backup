@@ -1,14 +1,14 @@
-import { useMemo }       from "react";
-import { useApp }        from "../context/AppContext";
-import { TasksWidget }   from "../components/tasks/TasksWidget";
-import { ChequesTable }  from "../components/cheques/ChequesTable";
-import { RenewalsTable } from "../components/renewals/RenewalsTable";
+import { useMemo }         from "react";
+import { useApp }          from "../context/AppContext";
+import { useNav }          from "../context/AppContext";
+import { TasksWidget }     from "../components/tasks/TasksWidget";
+import { ChequesTable }    from "../components/cheques/ChequesTable";
+import { RenewalsTable }   from "../components/renewals/RenewalsTable";
 import { StatCard, Badge } from "../components/ui/Badge";
-import { fmt }           from "../utils/format";
-import { COURTS }        from "../data/tasks";
-
+import { fmt }             from "../utils/format";
 export function ManagerDashboard() {
-  const { cheques, transfers, role } = useApp();
+  const { cheques, transfers, role, courts } = useApp();
+  const { setNav } = useNav();
 
   const { verifyQ, returned, pending } = useMemo(() => ({
     verifyQ:  cheques.filter((c) => ["Deposited","Pending Verification"].includes(c.status)),
@@ -26,14 +26,26 @@ export function ManagerDashboard() {
       <TasksWidget role={role} />
 
       <div className="al al-b">
-        ⚠️ You are the account holder for Al Majaz Tower (ENBD ****4521). Your verifications on this property are flagged for Admin audit review — conflict of interest policy applies.
+        ⚠️ You are the account holder for all three properties. Conflict of interest policy applies — you cannot verify or clear cheques on your own properties. Those cheques must be escalated to Admin for approval.
       </div>
 
       <div className="sg">
         <StatCard icon="✅" iconBg="#ECFDF5" label="Verify Queue"      value={verifyQ.length}  sub="Awaiting your sign-off" />
-        <StatCard icon="⚖️" iconBg="#FEF2F2" label="Court Cases"       value={COURTS.length}  sub="Notice ends today" />
+        <StatCard icon="⚖️" iconBg="#FEF2F2" label="Court Cases"       value={courts.length}  sub="Active RDSC cases" />
         <StatCard icon="🔄" iconBg="#FDF2F8" label="Pending Transfers"  value={pending.length} sub={fmt(pending.reduce((s,t)=>s+t.amount,0))} />
         <StatCard icon="💳" iconBg="#FFFBEB" label="Returned Cheques"   value={returned.length} sub="Penalty review needed" />
+      </div>
+
+      {/* Quick Actions */}
+      <div className="card" style={{ marginBottom: 14 }}>
+        <div className="card-h"><span className="card-t">Quick Actions</span></div>
+        <div className="qa-bar">
+          <button className="btn btn-p" onClick={() => setNav("collections")}>↓ Verify Cheques</button>
+          <button className="btn" onClick={() => setNav("transfers")}>Record Transfer</button>
+          <button className="btn" onClick={() => setNav("courts")}>Court Cases</button>
+          <button className="btn" onClick={() => setNav("renewals")}>Renewals</button>
+          <button className="btn" onClick={() => setNav("maintenance")}>Maintenance</button>
+        </div>
       </div>
 
       <ChequesTable
@@ -50,7 +62,7 @@ export function ManagerDashboard() {
               <tr><th>Tenant</th><th>Property</th><th>Type</th><th>Claim</th><th>Status</th><th>Filing Date</th></tr>
             </thead>
             <tbody>
-              {COURTS.map((c) => (
+              {courts.map((c) => (
                 <tr key={c.id}>
                   <td><div className="td-m">{c.tenant}</div><div className="td-s">{c.unit}</div></td>
                   <td>{c.property}</td>

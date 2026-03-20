@@ -1,4 +1,4 @@
-import { useMemo }               from "react";
+import { useMemo, useCallback }               from "react";
 import { useFinanceContext }     from "../context/FinanceContext";
 import { useEntityContext }      from "../context/EntityContext";
 import { useOperationsContext }  from "../context/OperationsContext";
@@ -10,12 +10,15 @@ import { TODAY }                 from "../utils/dates";
  *
  * Used by both Sidebar and BottomNav to keep badge logic in one place.
  * Subscribes only to the data it needs (not the entire AppContext).
+ * 
+ * Optimized with useMemo for counts and useCallback for getCount function.
  */
 export function useBadgeCounts() {
   const { cheques, transfers }  = useFinanceContext();
   const { contracts }           = useEntityContext();
   const { courts }              = useOperationsContext();
 
+  // Memoize all count calculations to prevent unnecessary recalculations
   const counts = useMemo(() => {
     const returnedCheques = cheques.filter((c) => c.status === "Returned").length;
 
@@ -37,7 +40,8 @@ export function useBadgeCounts() {
     return { returnedCheques, expiringContracts, pendingTransfers, openCourts, collectedDeposits, pendingVerify };
   }, [cheques, contracts, transfers, courts]);
 
-  function getCount(itemId) {
+  // Memoize getCount function to prevent recreation on every render
+  const getCount = useCallback((itemId) => {
     switch (itemId) {
       case "cheques":
       case "collections":  return counts.returnedCheques    || null;
@@ -49,7 +53,7 @@ export function useBadgeCounts() {
       case "verify":       return counts.pendingVerify      || null;
       default:             return null;
     }
-  }
+  }, [counts]);
 
-  return { getCount };
+  return { getCount, counts }; // Export counts as well for direct access if needed
 }

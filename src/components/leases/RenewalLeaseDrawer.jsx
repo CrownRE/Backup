@@ -34,7 +34,7 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
   const [securityDeposit, setSecurityDeposit] = useState(String(contract.securityDeposit ?? 5000));
   const [vatEnabled,      setVatEnabled]      = useState((contract.vatRate ?? 0) > 0);
   const [vatMode,         setVatMode]         = useState(contract.vatMode || "included");
-  const [rentFreezeTo,    setRentFreezeTo]    = useState(contract.rentFreezeTo || "");
+  const [rentFreezeTo,    setRentFreezeTo]    = useState("");
   const [customAmounts,   setCustomAmounts]   = useState([]);
   const [amountsEdited,   setAmountsEdited]   = useState(false);
 
@@ -47,7 +47,7 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
   const [vatChequeNo,     setVatChequeNo]     = useState("");
   const [depositChequeNo, setDepositChequeNo] = useState("");
   const [attestFee,       setAttestFee]       = useState("");
-  const [attestDesc,      setAttestDesc]      = useState("Ejari attestation fee");
+  const [attestDesc,      setAttestDesc]      = useState("Attestation fee");
 
   const createdContractRef    = useRef(null);
   const createdChequeIdsRef   = useRef([]);
@@ -64,6 +64,20 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
   useEffect(() => {
     if (!leaseEndEdited && leaseStart) setLeaseEnd(addYears(leaseStart, 1));
   }, [leaseStart, leaseEndEdited]);
+
+  // RERA rent freeze tier logic based on originalLeaseStart
+  useEffect(() => {
+    if (!leaseStart) return;
+    const originalLeaseStart = contract.originalLeaseStart || contract.leaseStart;
+    const yearsElapsed = (new Date(leaseStart) - new Date(originalLeaseStart)) / (365.25 * 86400000);
+    if (yearsElapsed < 3) {
+      setRentFreezeTo(addYears(originalLeaseStart, 3));
+    } else if (yearsElapsed < 6) {
+      setRentFreezeTo(addYears(leaseStart, 2));
+    } else {
+      setRentFreezeTo("");
+    }
+  }, [leaseStart, contract.originalLeaseStart, contract.leaseStart]);
 
   useEffect(() => {
     if (totalRent > 0 && chequeCount > 0 && !amountsEdited) {
@@ -90,7 +104,7 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
     if (!leaseEnd)                    { setError("Lease end is required."); return false; }
     if (leaseEnd <= leaseStart)       { setError("Lease end must be after start."); return false; }
     if (!rent || parseInt(rent) <= 0) { setError("Annual rent is required."); return false; }
-    if (!scheduleValid)               { setError(`Cheque total (AED ${fmt(scheduleTotal)}) must equal total rent (AED ${fmt(totalRent)}).`); return false; }
+    if (!scheduleValid)               { setError(`Cheque total (${fmt(scheduleTotal)}) must equal total rent (${fmt(totalRent)}).`); return false; }
     return true;
   };
 
@@ -116,6 +130,9 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
       prop:             contract.prop,
       propId:           contract.propId,
       subUnits,
+      additionalUnitIds:   contract.additionalUnitIds || [],
+      additionalUnitNames: contract.additionalUnitNames || [],
+      originalLeaseStart:  contract.originalLeaseStart || contract.leaseStart,
       leaseStart,
       leaseEnd,
       status:           "Pending",
@@ -206,57 +223,32 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
   // ── Attest renewal → end of step 3 ───────────────────────────────────────────
   const handleAttest = () => {
     setError("");
-    if (!contractNo.trim())               { setError("Contract number is required."); return; }
-    if (parseInt(securityDeposit) > 0 && !depositChequeNo.trim()) {
-      setError("Security deposit cheque number is required."); return;
-    }
-    if (chequeNos.some((n) => !n.trim())) { setError("All rent cheque numbers must be filled."); return; }
-    if (vatEnabled && vatMode === "separate" && vatAmt > 0 && !vatChequeNo.trim()) {
-      setError("VAT cheque number is required."); return;
-    }
+    if (!contractNo.trim()) { setError("Tenancy contract number (Municipality) is required."); return; }
 
     const today     = new Date();
     const dateLabel = today.toLocaleDateString("en-AE", { day: "numeric", month: "short", year: "numeric" });
 
-    // Update rent cheques with real numbers + Collected
-    setCheques((cs) => cs.map((c) => {
-      const idx = createdChequeIdsRef.current.indexOf(c.id);
-      if (idx === -1) return c;
-      return { ...c, no: chequeNos[idx].trim(), status: "Collected",
-               history: [...(c.history || []), `Collected at attestation — ${dateLabel}`] };
-    }));
-
-    // Update VAT cheque
-    if (createdVatChequeIdRef.current && vatChequeNo.trim()) {
-      const vatId = createdVatChequeIdRef.current;
-      setCheques((cs) => cs.map((c) =>
-        c.id === vatId
-          ? { ...c, no: vatChequeNo.trim(), status: "Collected",
-              history: [...(c.history || []), `Collected at attestation — ${dateLabel}`] }
-          : c
-      ));
-    }
-
-    // Create security deposit cheque
-    if (parseInt(securityDeposit) > 0 && depositChequeNo.trim()) {
+    // Create security deposit cheque if needed
+    const depositAmt = parseInt(securityDeposit) || 0;
+    if (depositAmt > 0) {
       setCheques((cs) => [...cs, {
         id:           `c_dep_${crypto.randomUUID()}`,
         contractId:   createdContractRef.current?.id,
         tenant:       tenant.name,
         unit:         contract.unit,
         prop:         contract.prop,
-        amount:       parseInt(securityDeposit),
+        amount:       depositAmt,
         vatAmount:    0,
-        totalWithVat: parseInt(securityDeposit),
+        totalWithVat: depositAmt,
         due:          leaseStart,
         bank:         selectedProp?.bank || "",
-        no:           depositChequeNo.trim(),
-        status:       "Collected",
+        no:           `CH-${nextChequeNo(cheques)}`,
+        status:       "Upcoming",
         bounceCount:  0,
         penalty:      0,
         penaltyWaived: false,
         isDeposit:    true,
-        history:      [`Security deposit collected — ${dateLabel}`],
+        history:      [`Security deposit created — due ${leaseStart}`],
       }]);
     }
 
@@ -266,7 +258,7 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
       status:     "Active",
       contractNo: contractNo.trim(),
       attestedAt: today.toISOString().split("T")[0],
-      history:    [...(createdContractRef.current?.history || []), `Attested (Ejari #${contractNo.trim()}) — ${dateLabel}`],
+      history:    [...(createdContractRef.current?.history || []), `Attested (Municipality #${contractNo.trim()}) — ${dateLabel}`],
     });
 
     // Attestation expense
@@ -275,7 +267,7 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
       addExpense({
         id:          `exp_${crypto.randomUUID()}`,
         type:        "Attestation",
-        description: attestDesc.trim() || "Ejari attestation fee",
+        description: attestDesc.trim() || "Attestation fee",
         amount:      fee,
         propId:      contract.propId,
         prop:        contract.prop,
@@ -313,9 +305,11 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
                 flex: 1, textAlign: "center", padding: "8px 4px", fontSize: 11, fontWeight: 700,
                 color:        step === idx + 1 ? "var(--ac)" : step > idx + 1 ? "var(--tx2)" : "var(--tx3)",
                 borderBottom: step === idx + 1 ? "2px solid var(--ac)" : "2px solid transparent",
-                cursor:       idx + 1 < step ? "pointer" : "default",
+                cursor:       idx + 1 < step && step !== 3 ? "pointer" : "default",
+                opacity:      step === 3 && idx < 2 ? 0.5 : 1,
+                pointerEvents: step === 3 && idx < 2 ? "none" : undefined,
               }}
-              onClick={() => idx + 1 < step && setStep(idx + 1)}
+              onClick={() => idx + 1 < step && step !== 3 && setStep(idx + 1)}
             >
               {step > idx + 1 ? "✓ " : `${idx + 1}. `}{label}
             </div>
@@ -332,15 +326,19 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
               <button className="btn" onClick={onClose}>Cancel</button>
             </>
           )}
-          {step === 2 && (
-            <>
-              <button className="btn btn-p" onClick={handleCreate}
-                disabled={!leaseStart || !leaseEnd || !rent || !scheduleValid}>
-                Create Renewal →
-              </button>
-              <button className="btn" onClick={() => { setError(""); setStep(1); }}>← Back</button>
-            </>
-          )}
+          {step === 2 && (() => {
+            const freezeViolation = contract.rentFreezeTo && leaseStart && contract.rentFreezeTo >= leaseStart && (parseInt(rent) || 0) > contract.rent;
+            return (
+              <>
+                <button className="btn btn-p" onClick={handleCreate}
+                  disabled={!leaseStart || !leaseEnd || !rent || !scheduleValid || freezeViolation}
+                  title={freezeViolation ? "Rent freeze is active — reduce proposed rent to match current rent." : undefined}>
+                  Create Renewal →
+                </button>
+                <button className="btn" onClick={() => { setError(""); setStep(1); }}>← Back</button>
+              </>
+            );
+          })()}
           {step === 3 && (
             <>
               <button className="btn btn-p" onClick={handleAttest}>
@@ -476,7 +474,7 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
                 </div>
               </Row>
 
-              <Row label="Grace Period (days)">
+              <Row label="Booking Grace Period (days)" hint="Days before lease start for tenant to prepare move-in">
                 <input className="form-in" type="number" value={graceDays}
                   onChange={(e) => setGraceDays(parseInt(e.target.value) || 0)} style={{ maxWidth: 80 }} />
               </Row>
@@ -518,7 +516,7 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
                         background: "rgba(16,185,129,.07)",
                       }}>
                         <span style={{ color: "#059669", fontWeight: 700 }}>🔒 Security Deposit · {leaseStart}</span>
-                        <strong style={{ color: "#059669" }}>AED {fmt(parseInt(securityDeposit))}</strong>
+                        <strong style={{ color: "#059669" }}>{fmt(parseInt(securityDeposit))}</strong>
                       </div>
                     )}
                     {schedule.map((s, i) => (
@@ -555,7 +553,7 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
                         padding: "6px 10px", fontSize: 11, background: "rgba(217,119,6,.07)",
                       }}>
                         <span style={{ color: "#D97706", fontWeight: 700 }}>VAT Cheque (5% annual)</span>
-                        <strong style={{ color: "#D97706" }}>AED {fmt(vatAmt)}</strong>
+                        <strong style={{ color: "#D97706" }}>{fmt(vatAmt)}</strong>
                       </div>
                     )}
                   </div>
@@ -566,8 +564,8 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
                     fontWeight: scheduleValid ? 400 : 700,
                   }}>
                     {scheduleValid
-                      ? <>Total: <strong style={{ color: "var(--tx)" }}>AED {fmt(scheduleTotal)}</strong></>
-                      : <>⚠ Total AED {fmt(scheduleTotal)} ≠ Rent AED {fmt(totalRent)}</>
+                      ? <>Total: <strong style={{ color: "var(--tx)" }}>{fmt(scheduleTotal)}</strong></>
+                      : <>⚠ Total {fmt(scheduleTotal)} ≠ Rent {fmt(totalRent)}</>
                     }
                   </div>
                 </div>
@@ -579,53 +577,35 @@ export function RenewalLeaseDrawer({ tenant, contract, onClose }) {
           {step === 3 && (
             <>
               <div className="al al-i" style={{ marginBottom: 12, fontSize: 12 }}>
-                Renewal created — enter the new contract number and cheques to activate.
+                Renewal created — enter the Municipality contract number to activate.
               </div>
 
-              <Row label="New Contract No. *" hint="New Ejari / government contract number">
-                <input className="form-in" placeholder="e.g. EJARI-2026-XXXXXX"
+              <Row label="Municipality Contract No. *" hint="Official Municipality contract number">
+                <input className="form-in" placeholder="e.g. MUN-2026-XXXXXX"
                   value={contractNo} onChange={(e) => setContractNo(e.target.value)} />
               </Row>
 
-              {parseInt(securityDeposit) > 0 && (
-                <Row label={`Deposit Cheque No. (AED ${fmt(parseInt(securityDeposit))})`}>
-                  <input className="form-in" placeholder="Physical cheque number"
-                    value={depositChequeNo} onChange={(e) => setDepositChequeNo(e.target.value)} />
-                </Row>
-              )}
-
+              {/* Read-only payment schedule */}
               <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase", letterSpacing: ".06em", margin: "10px 0 6px" }}>
-                Rent Cheques — enter physical cheque numbers
+                Payment Schedule (cheque details can be updated later)
               </div>
               <div style={{ border: "1px solid var(--bd)", borderRadius: 8, overflow: "hidden", marginBottom: 10 }}>
                 {schedule.map((s, i) => (
                   <div key={i} style={{
                     display: "flex", alignItems: "center", gap: 8,
-                    padding: "6px 10px", borderBottom: "1px solid var(--bd)", fontSize: 12,
+                    padding: "6px 10px", borderBottom: "1px solid var(--bd)", fontSize: 11,
+                    background: i % 2 === 0 ? "transparent" : "var(--sf)",
                   }}>
-                    <div style={{ flex: 1, color: "var(--tx3)" }}>
-                      #{s.index} · {s.due} · <strong style={{ color: "var(--tx)" }}>AED {fmt(s.amount)}</strong>
-                    </div>
-                    <input className="form-in"
-                      style={{ width: 160, padding: "3px 8px", fontSize: 12 }}
-                      placeholder="Cheque number"
-                      value={chequeNos[i] || ""}
-                      onChange={(e) => {
-                        const arr = [...chequeNos];
-                        arr[i] = e.target.value;
-                        setChequeNos(arr);
-                      }}
-                    />
+                    <span style={{ fontWeight: 700, color: "var(--ac)", minWidth: 18 }}>{s.index}</span>
+                    <span style={{ color: "var(--tx3)", flex: 1 }}>{s.due}</span>
+                    <strong style={{ color: "var(--tx)" }}>{fmt(s.amount)}</strong>
+                    <span style={{ fontSize: 10, color: "var(--tx3)" }}>—</span>
                   </div>
                 ))}
               </div>
-
-              {vatEnabled && vatMode === "separate" && vatAmt > 0 && (
-                <Row label={`VAT Cheque No. (AED ${fmt(vatAmt)})`}>
-                  <input className="form-in" placeholder="Physical cheque number"
-                    value={vatChequeNo} onChange={(e) => setVatChequeNo(e.target.value)} />
-                </Row>
-              )}
+              <div style={{ fontSize: 10, color: "var(--tx3)", marginBottom: 12 }}>
+                All payments saved as <strong>Upcoming</strong>. Update cheque details in the Cheques section.
+              </div>
 
               <div style={{ fontSize: 11, fontWeight: 700, color: "var(--tx3)", textTransform: "uppercase", letterSpacing: ".06em", margin: "12px 0 6px" }}>
                 Attestation Expense

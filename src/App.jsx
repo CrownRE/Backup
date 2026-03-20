@@ -1,9 +1,10 @@
 import { Component }    from "react";
-import { AppProvider }  from "./context/AppContext";
+import { AppProvider, useApp }  from "./context/AppContext";
 import { Sidebar }      from "./components/layout/Sidebar";
 import { Topbar }       from "./components/layout/Topbar";
 import { BottomNav }    from "./components/layout/BottomNav";
 import { Router }       from "./Router";
+import { NewLeaseDrawer } from "./components/leases/NewLeaseDrawer";
 
 class ErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null }; }
@@ -21,6 +22,8 @@ class ErrorBoundary extends Component {
 }
 
 function Shell() {
+  const { drawer, closeDrawer } = useApp();
+
   return (
     <>
       {/* Mobile bottom nav lives outside .wrap so position:fixed is never clipped */}
@@ -37,6 +40,9 @@ function Shell() {
           </div>
         </div>
       </div>
+
+      {/* Global Drawers */}
+      {drawer === "new-lease" && <NewLeaseDrawer onClose={closeDrawer} />}
     </>
   );
 }

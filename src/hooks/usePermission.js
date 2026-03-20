@@ -42,6 +42,10 @@ export function usePermission() {
       // ── Calendar ──────────────────────────────────────────────────────────
       canViewCourtEvents:   ["admin", "manager"].includes(role),
 
+      // ── Destructive actions ───────────────────────────────────────────────
+      canForceDelete:       role === "admin",
+      canVoidCheque:        role === "admin",
+
       // ── Tasks ─────────────────────────────────────────────────────────────
       canViewAllTasks:      role === "admin",
 

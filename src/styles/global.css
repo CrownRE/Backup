@@ -84,6 +84,14 @@ body {
 .ni.on .ni-lb { color: var(--ac); font-weight: 700; }
 .ni-bd { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 8px; background: #EF4444; color: #fff; flex-shrink: 0; }
 .nav-grp { font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tx3); padding: 14px 14px 4px; margin-top: 2px; min-height: 24px; }
+
+/* Primary nav item (e.g., + New Lease) */
+.ni-primary { background: var(--acb); border: 1px solid var(--ac); }
+.ni-primary:hover { background: var(--ac); }
+.ni-primary .ni-lb { color: var(--ac); font-weight: 700; }
+.ni-primary:hover .ni-lb { color: #fff; }
+.ni-primary .ni-ic { background: var(--ac); color: #fff; }
+.ni-primary:hover .ni-ic { background: #fff; color: var(--ac); }
 .sb.col .logo-nm, .sb.col .logo-sb, .sb.col .u-n, .sb.col .u-r, .sb.col .ni-lb, .sb.col .ni-bd { display: none; }
 .sb.col .sb-usr, .sb.col .ni { justify-content: center; }
 .sb.col .sb-top { justify-content: center; }
@@ -108,7 +116,7 @@ body {
 [data-theme="dark"] .rl-sel option { background: #1A1D27; color: #F0F2F8; }
 
 /* ── CONTENT ── */
-.ct { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 22px; }
+.ct { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 22px; position: relative; }
 .ct::-webkit-scrollbar { width: 4px; }
 .ct::-webkit-scrollbar-thumb { background: var(--bd2); border-radius: 2px; }
 
@@ -239,8 +247,8 @@ tr:hover td { background: var(--sf2); cursor: pointer; }
 .tr-ic { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
 
 /* ── DRAWER ── */
-.ovl { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 55; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.drawer { position: fixed; top: 0; right: 0; width: 420px; max-width: 95vw; height: 100%; background: var(--sf); border-left: 1px solid var(--bd); box-shadow: var(--s2); z-index: 60; display: flex; flex-direction: column; overflow: hidden; animation: slideIn .22s ease; }
+.ovl { position: absolute; top: 0; left: 0; right: 420px; bottom: 0; background: rgba(0,0,0,.45); z-index: 55; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.drawer { position: absolute; top: 0; right: 0; width: 420px; max-width: 95vw; min-height: 100%; background: var(--sf); border-left: 1px solid var(--bd); box-shadow: var(--s2); z-index: 60; display: flex; flex-direction: column; overflow: hidden; animation: slideIn .22s ease; will-change: transform; }
 @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
 .drw-hd { padding: 16px 18px; border-bottom: 1px solid var(--bd); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
 .drw-t { font-size: 16px; font-weight: 800; color: var(--tx); }
@@ -331,6 +339,55 @@ tr:hover td { background: var(--sf2); cursor: pointer; }
 .flex-wrap    { flex-wrap: wrap; }
 .flex-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
+/* ── STATUS CHIPS (inline label badges) ── */
+.chip        { display:inline-flex; align-items:center; padding:1px 6px; border-radius:4px; font-size:9px; font-weight:700; margin-left:6px; }
+.chip-teal   { color:#0f766e; background:#CCFBF1; }
+.chip-red    { color:#DC2626; background:#FEF2F2; }
+.chip-orange { color:#C2410C; background:#FFF7ED; }
+.chip-purple { color:#7E22CE; background:#FDF4FF; }
+.chip-amber  { color:#92400E; background:#FEF3C7; }
+.chip-green  { color:#065F46; background:#D1FAE5; }
+[data-theme="dark"] .chip-teal   { color:#5EEAD4; background:#134E4A; }
+[data-theme="dark"] .chip-red    { color:#FCA5A5; background:#450A0A; }
+[data-theme="dark"] .chip-orange { color:#FDBA74; background:#431407; }
+[data-theme="dark"] .chip-purple { color:#D8B4FE; background:#3B0764; }
+[data-theme="dark"] .chip-amber  { color:#FCD34D; background:#451A03; }
+[data-theme="dark"] .chip-green  { color:#6EE7B7; background:#064E3B; }
+
+/* ── STATUS ROW TINTS ── */
+.row-court  { background: rgba(126,34,206,0.05); }
+.row-urgent { background: rgba(239,68,68,0.05); }
+[data-theme="dark"] .row-court  { background: rgba(167,139,250,0.08); }
+[data-theme="dark"] .row-urgent { background: rgba(252,165,165,0.08); }
+
+/* ── CARD VARIANTS ── */
+.card-success     { border-color: #A7F3D0; }
+.card-success-hd  { background: #ECFDF5; }
+.card-success-t   { color: #065F46; }
+[data-theme="dark"] .card-success    { border-color: #065F46; }
+[data-theme="dark"] .card-success-hd { background: #0d2d1a; }
+[data-theme="dark"] .card-success-t  { color: #6EE7B7; }
+
+/* ── SKELETON LOADERS ── */
+@keyframes shimmer {
+  0%   { background-position: -600px 0; }
+  100% { background-position: 600px 0; }
+}
+.skel {
+  background: linear-gradient(90deg, var(--sf2) 25%, var(--bd) 50%, var(--sf2) 75%);
+  background-size: 1200px 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: var(--rs);
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+
+/* ── QUICK ACTIONS BAR ── */
+.qa-bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 14px; }
+
+/* ── PERIOD TOGGLE ── */
+.period-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+
 /* ── RESPONSIVE ── */
 @media (max-width: 767px) {
   .sb { display: none; }
@@ -340,4 +397,65 @@ tr:hover td { background: var(--sf2); cursor: pointer; }
   .ph-t { font-size: 20px; }
   .g2 { grid-template-columns: 1fr; }
   .col-btn { display: none; }
+}
+
+/* ── PERFORMANCE & ACCESSIBILITY ── */
+
+/* Reduced motion support for users who prefer less animation */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .drawer { animation: none !important; }
+  .modal { animation: none !important; }
+}
+
+/* Touch feedback for mobile devices (no hover) */
+@media (hover: none) {
+  .btn:active, .ni:active {
+    transform: scale(0.98);
+    opacity: 0.9;
+  }
+  .pc:active {
+    transform: scale(0.98);
+    box-shadow: var(--s0);
+  }
+  .sc:active {
+    transform: translateY(0);
+  }
+}
+
+/* Contain layout for complex components to isolate paint/layout */
+.tbl {
+  contain: layout style;
+}
+
+.tsk-card {
+  contain: layout;
+}
+
+.pg {
+  contain: layout style;
+}
+
+/* Optimize rendering for long scrollable lists */
+.ct {
+  content-visibility: auto;
+}
+
+/* Ensure proper touch target sizes on mobile */
+@media (max-width: 767px) {
+  .btn {
+    min-height: 36px;
+    min-width: 44px;
+  }
+  .ni {
+    min-height: 44px;
+  }
+  .bn-it {
+    min-height: 56px;
+  }
 }
